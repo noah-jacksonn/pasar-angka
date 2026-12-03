@@ -1,4 +1,4 @@
-import {bands, modes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
+import {bands, modes, questionTypes, selectedTypes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
 import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
@@ -108,6 +108,7 @@ function renderSidebar(){
   $('range').value=state.settings.range;$('practice').value=state.settings.mode;
   $('range').disabled=r.review.length>0&&!r.done;
   $('practice').disabled=$('range').disabled;
+  renderMixedPicker();
   if(r.review.length&&!r.done){
     $('range-note').textContent='Reviewing · '+modes[q().mode];
   }else if(state.settings.range==='auto'){
@@ -355,6 +356,60 @@ function renderProgress(){
     const name=el('strong','',words(n));name.lang='id';const b=button('Listen','secondary',()=>listen(n,b));out.append(name,b);};
   dict.append(f,out);view.append(modePanel,section,skills,dict);
 }
+const modeExamples={
+  word:'Read “empat belas” and pick 14.',
+  number:'See 14 and pick “empat belas” from four phrases.',
+  listen:'Hear “empat belas” and pick 14.',
+  type:'See 14 and type “empat belas”.',
+  speak:'See 14 and say “empat belas” into the microphone.',
+  count:'See four mangoes. Choose, type, or say “empat”.'
+};
+function renderMixedPicker(){
+  const picker=$('mixed-picker');
+  picker.hidden=state.settings.mode!=='mixed'||$('practice').disabled;
+  if(picker.hidden){picker.open=false;return;}
+  const selected=selectedTypes(state.settings);
+  $('mixed-count').textContent=selected.length+' of '+questionTypes.length;
+  for(const input of $('mixed-options').querySelectorAll('input')){
+    input.checked=selected.includes(input.value);
+    input.disabled=input.checked&&selected.length===1;
+  }
+}
+for(const mode of questionTypes){
+  const row=el('div','mix-row');
+  const label=el('label'),input=el('input');
+  input.type='checkbox';input.value=mode;
+  label.append(input,document.createTextNode(modes[mode]));
+  const example=el('p','mix-example',modeExamples[mode]);
+  example.id='example-'+mode;example.hidden=true;
+  const help=button('?','mix-help',()=>{
+    example.hidden=!example.hidden;
+    help.setAttribute('aria-expanded',String(!example.hidden));
+  });
+  help.title=modeExamples[mode];help.setAttribute('aria-label','Example for '+modes[mode]);
+  help.setAttribute('aria-controls',example.id);help.setAttribute('aria-expanded','false');
+  input.onchange=()=>{
+    const checked=[...$('mixed-options').querySelectorAll('input:checked')].map(box=>box.value);
+    if(!checked.length){renderMixedPicker();return;}
+    state.settings.mixedTypes=checked;
+    if(!state.round.done&&!q().attempt&&!checked.includes(q().assignedMode??q().mode)){
+      stopAudio();state.round.question=makeQuestion(state,canMixSpeech());
+      renderPlay();
+    }else if(!state.round.done&&!q().attempt&&q().mode==='count'&&
+      ['speak','type'].includes(q().reply)&&!checked.includes(q().reply)){
+      stopAudio();q().reply='pick';renderPlay();
+    }else renderMixedPicker();
+    save();
+  };
+  row.append(label,help,example);$('mixed-options').append(row);
+}
+$('mixed-picker').addEventListener('keydown',e=>{
+  if(!$('mixed-picker').open)return;
+  if(e.key==='Escape'){
+    $('mixed-picker').open=false;$('mixed-picker').querySelector('summary').focus();
+  }
+  e.stopPropagation();
+});
 function setOption(field,value){
   state.settings[field]=value;
   if(!state.round.done && !q().attempt)state.round.question=makeQuestion(state,canMixSpeech());

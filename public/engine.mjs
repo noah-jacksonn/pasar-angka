@@ -11,6 +11,12 @@ export const bands = [
   {id:'big', label:'Big numbers', name:'Big numbers · millions and up', low:1e6, high:MAX}
 ];
 export const modes = {word:'Read the words',number:'Choose the words',listen:'Listen and pick',type:'Write in Indonesian',speak:'Say it aloud',count:'Count the fruit',mixed:'Mixed practice'};
+export const questionTypes=Object.keys(modes).filter(mode=>mode!=='mixed');
+export function selectedTypes(settings){
+  const saved=settings.mixedTypes;
+  const selected=Array.isArray(saved)?questionTypes.filter(mode=>saved.includes(mode)):[];
+  return selected.length?selected:[...questionTypes];
+}
 export const fmt = n => n.toLocaleString('id-ID');
 export const percent = (a,b) => b ? Math.round(a/b*100)+'%' : '–';
 export const bandOf = n => bands.find(b => n>=b.low && n<=b.high);
@@ -135,7 +141,9 @@ function countNumber(b){
 }
 function nextMode(s,speech){
   if(s.settings.mode!=='mixed')return s.settings.mode;
-  const candidates=Object.keys(modes).filter(m=>m!=='mixed' && (m!=='speak'||speech));
+  const selected=selectedTypes(s.settings);
+  // An explicitly voice-only mix still offers the speaking screen and its typing fallback.
+  const candidates=selected.filter(mode=>mode!=='speak'||speech||selected.length===1);
   const counts=Object.fromEntries(candidates.map(m=>[m,0]));
   for(const a of s.round.answers){const selected=a.assignedMode??a.mode;if(selected in counts)counts[selected]++;}
   const least=Math.min(...Object.values(counts));
@@ -148,7 +156,9 @@ export function makeQuestion(s,speech=true) {
   const r=s.round;
   let mode=nextMode(s,speech);
   let reply=s.settings.countReply??'pick';
-  if(mode==='count' && !speech && reply==='speak' && s.settings.mode==='mixed')reply='pick';
+  if(mode==='count' && s.settings.mode==='mixed' && reply!=='pick'){
+    if(!selectedTypes(s.settings).includes(reply)||(reply==='speak'&&!speech))reply='pick';
+  }
   const recent=r.answers.slice(-2).map(a=>a.n);
   const remaining=r.review.filter(t=>entry(s,t.n,t.skill)?.debt>0);
   const target=pick(remaining.filter(t=>!recent.includes(t.n)));
