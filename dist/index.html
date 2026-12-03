@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#123e40">
+  <meta name="description" content="Pasar Angka: learn Indonesian numbers at a tiny Bali fruit stall.">
+  <title>Pasar Angka</title>
+  <link rel="preload" href="fonts/display.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/confetti.js"></script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <!-- Reusable pixel sprites -->
+  <svg class="sprites" aria-hidden="true" focusable="false" width="0" height="0">
+    <symbol id="px-mango" viewBox="0 0 11 13">
+      <g shape-rendering="crispEdges">
+        <rect x="6" y="0" width="2" height="1" fill="#123e40"/>
+        <rect x="5" y="1" width="1" height="1" fill="#123e40"/><rect x="6" y="1" width="2" height="1" fill="#2f8f5b"/><rect x="8" y="1" width="1" height="1" fill="#123e40"/>
+        <rect x="3" y="2" width="2" height="1" fill="#123e40"/><rect x="5" y="2" width="1" height="1" fill="#6b4423"/><rect x="6" y="2" width="1" height="1" fill="#123e40"/><rect x="7" y="2" width="2" height="1" fill="#2f8f5b"/><rect x="9" y="2" width="1" height="1" fill="#123e40"/>
+        <rect x="2" y="3" width="1" height="1" fill="#123e40"/><rect x="3" y="3" width="2" height="1" fill="#f5b82e"/><rect x="5" y="3" width="1" height="1" fill="#6b4423"/><rect x="6" y="3" width="3" height="1" fill="#123e40"/>
+        <rect x="1" y="4" width="1" height="1" fill="#123e40"/><rect x="2" y="4" width="1" height="1" fill="#f5b82e"/><rect x="3" y="4" width="2" height="1" fill="#fff1a8"/><rect x="5" y="4" width="3" height="1" fill="#f5b82e"/><rect x="8" y="4" width="1" height="1" fill="#123e40"/>
+        <rect x="1" y="5" width="1" height="1" fill="#123e40"/><rect x="2" y="5" width="1" height="1" fill="#f5b82e"/><rect x="3" y="5" width="1" height="1" fill="#fff1a8"/><rect x="4" y="5" width="5" height="1" fill="#f5b82e"/><rect x="9" y="5" width="1" height="1" fill="#123e40"/>
+        <rect x="0" y="6" width="1" height="1" fill="#123e40"/><rect x="1" y="6" width="8" height="1" fill="#f5b82e"/><rect x="9" y="6" width="1" height="1" fill="#ef7d2a"/><rect x="10" y="6" width="1" height="1" fill="#123e40"/>
+        <rect x="0" y="7" width="1" height="1" fill="#123e40"/><rect x="1" y="7" width="7" height="1" fill="#f5b82e"/><rect x="8" y="7" width="2" height="1" fill="#ef7d2a"/><rect x="10" y="7" width="1" height="1" fill="#123e40"/>
+        <rect x="0" y="8" width="1" height="1" fill="#123e40"/><rect x="1" y="8" width="6" height="1" fill="#f5b82e"/><rect x="7" y="8" width="3" height="1" fill="#ef7d2a"/><rect x="10" y="8" width="1" height="1" fill="#123e40"/>
+        <rect x="1" y="9" width="1" height="1" fill="#123e40"/><rect x="2" y="9" width="4" height="1" fill="#f5b82e"/><rect x="6" y="9" width="3" height="1" fill="#ef7d2a"/><rect x="9" y="9" width="1" height="1" fill="#123e40"/>
+        <rect x="1" y="10" width="1" height="1" fill="#123e40"/><rect x="2" y="10" width="1" height="1" fill="#ef7d2a"/><rect x="3" y="10" width="2" height="1" fill="#f5b82e"/><rect x="5" y="10" width="4" height="1" fill="#ef7d2a"/><rect x="9" y="10" width="1" height="1" fill="#123e40"/>
+        <rect x="2" y="11" width="1" height="1" fill="#123e40"/><rect x="3" y="11" width="5" height="1" fill="#ef7d2a"/><rect x="8" y="11" width="1" height="1" fill="#123e40"/>
+        <rect x="3" y="12" width="5" height="1" fill="#123e40"/>
+      </g>
+    </symbol>
+    <symbol id="px-melon" viewBox="0 0 10 6">
+      <g shape-rendering="crispEdges">
+        <rect x="0" y="0" width="10" height="1" fill="#123e40"/>
+        <rect x="0" y="1" width="1" height="1" fill="#123e40"/><rect x="1" y="1" width="8" height="1" fill="#ef4d5e"/><rect x="9" y="1" width="1" height="1" fill="#123e40"/>
+        <rect x="3" y="1" width="1" height="1" fill="#123e40"/><rect x="6" y="1" width="1" height="1" fill="#123e40"/>
+        <rect x="0" y="2" width="1" height="1" fill="#123e40"/><rect x="1" y="2" width="1" height="1" fill="#2f8f5b"/><rect x="2" y="2" width="6" height="1" fill="#ef4d5e"/><rect x="8" y="2" width="1" height="1" fill="#2f8f5b"/><rect x="9" y="2" width="1" height="1" fill="#123e40"/>
+        <rect x="4" y="2" width="1" height="1" fill="#123e40"/>
+        <rect x="1" y="3" width="1" height="1" fill="#123e40"/><rect x="2" y="3" width="1" height="1" fill="#2f8f5b"/><rect x="3" y="3" width="4" height="1" fill="#ef4d5e"/><rect x="7" y="3" width="1" height="1" fill="#2f8f5b"/><rect x="8" y="3" width="1" height="1" fill="#123e40"/>
+        <rect x="2" y="4" width="1" height="1" fill="#123e40"/><rect x="3" y="4" width="4" height="1" fill="#2f8f5b"/><rect x="7" y="4" width="1" height="1" fill="#123e40"/>
+        <rect x="3" y="5" width="4" height="1" fill="#123e40"/>
+      </g>
+    </symbol>
+    <symbol id="px-speaker" viewBox="0 0 10 9">
+      <g shape-rendering="crispEdges" fill="currentColor">
+        <rect x="0" y="3" width="2" height="3"/><rect x="2" y="2" width="1" height="5"/><rect x="3" y="1" width="1" height="7"/><rect x="4" y="0" width="1" height="9"/>
+        <rect class="wave" x="6" y="3" width="1" height="3"/><rect class="wave" x="8" y="1" width="1" height="1"/><rect class="wave" x="9" y="2" width="1" height="5"/><rect class="wave" x="8" y="7" width="1" height="1"/>
+      </g>
+    </symbol>
+  </svg>
+
+  <a class="skip-link" href="#round-card">Skip to game</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#play-view" aria-label="Pasar Angka home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 11 13"><use href="#px-mango"/></svg>
+          
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">Pasar Angka</span>
+          <span class="brand-sub">Indonesian number arcade</span>
+        </span>
+      </a>
+
+      <nav class="topnav" aria-label="Main">
+        <div class="tabs" role="tablist" aria-label="Views">
+          <button id="play-tab" class="tab" type="button" role="tab" aria-selected="true" aria-controls="play-view">Play</button>
+          <button id="progress-tab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="progress-view">Progress</button>
+        </div>
+        <button id="sound" class="sound" type="button" aria-pressed="true" aria-label="Sound on">
+          <svg aria-hidden="true" viewBox="0 0 10 9"><use href="#px-speaker"/></svg>
+          <span class="sound-label">On</span>
+        </button>
+      </nav>
+    </div>
+    <div class="awning" aria-hidden="true"></div>
+  </header>
+
+  <main class="app">
+    <p class="notice" id="save-note" role="status" hidden>Progress is available for this visit. Enable browser storage to keep it.</p>
+    <p class="notice" id="audio-note" role="status" hidden>Audio could not play. Check your audio connection and try Listen again.</p>
+    <!-- PLAY -->
+    <section id="play-view" class="view play-view" role="tabpanel" aria-labelledby="play-tab">
+      <div class="play-layout">
+
+        <div class="console">
+          <div class="console-top" aria-hidden="true">
+            <span class="led on"></span><span class="led"></span>
+            <span class="console-label">Ubud fruit market</span>
+            <span class="screws"><i></i><i></i></span>
+          </div>
+
+          <div class="screen">
+            <section id="round-card" class="round-card" aria-labelledby="question-label">
+              <figure class="scene">
+                <img src="market.webp" alt="Pixel art fruit stall at a sunny Bali market, crates of mangoes, rambutan and watermelon under a striped awning" width="1600" height="640" decoding="async" onerror="this.hidden=true">
+                <div class="scene-hud" aria-hidden="true">
+                  <span class="hud-chip">Open</span>
+                  <span class="hud-chip hud-coin" id="fruit-count"><i></i>0 / 10</span>
+                </div>
+              </figure>
+
+              <div class="ticket">
+                <div class="ticket-stub" aria-hidden="true">
+                  <span>No.</span>
+                  <b>04</b>
+                </div>
+                <div class="ticket-body">
+                  <p id="question-label" class="question-label">Which number is this?</p>
+                  <p tabindex="-1" id="prompt" class="prompt" lang="id">…</p>
+                  <button id="listen" class="listen" type="button" aria-label="Listen to the number">
+                    <svg aria-hidden="true" viewBox="0 0 10 9"><use href="#px-speaker"/></svg>
+                    <span>Listen</span>
+                  </button>
+                </div>
+              </div>
+
+              <div id="answer-area" class="answer-area"></div>
+
+              <div class="round-foot">
+                <button class="reveal" id="reveal" type="button">Teach me this one</button>
+                <p id="feedback" class="feedback good" aria-live="polite"></p>
+                <button id="next" class="primary next" type="button">Next customer <kbd>Enter</kbd></button>
+              </div>
+
+              <div id="breakdown" class="breakdown" aria-label="How the number is built"></div>
+            </section>
+
+            <section id="result" class="result" aria-labelledby="result-title" hidden>
+              <svg class="result-fruit" aria-hidden="true" viewBox="0 0 11 13"><use href="#px-mango"/></svg>
+              <h2 id="result-title">Stall closed!</h2>
+              <p class="result-score"><b>8</b> of 10 customers served</p>
+              <div class="result-actions">
+                <button class="primary" type="button">Play again</button>
+                <button class="secondary" type="button">See progress</button>
+              </div>
+            </section>
+          </div>
+
+          <div class="console-bottom" aria-hidden="true">
+            <span class="grille"><i></i><i></i><i></i><i></i></span>
+            <span class="console-hint">Press 1 to 4</span>
+            <span class="pads"><i class="pad-a">A</i><i class="pad-b">B</i></span>
+          </div>
+        </div>
+
+        <aside class="run" aria-labelledby="run-title">
+          <div class="run-head">
+            <h2 id="run-title">Market run</h2>
+            <p id="round-label" class="round-label">Customer 1 of 10</p>
+          </div>
+          <progress id="meter" class="meter" max="10" value="4" aria-label="Round progress">4 of 10</progress>
+
+          <dl class="run-stats">
+            <div class="tile">
+              <dt>Accuracy</dt>
+              <dd id="score">–</dd>
+            </div>
+            <div class="tile tile-streak">
+              <dt>Streak</dt>
+              <dd id="streak">0</dd>
+            </div>
+          </dl>
+
+          <div class="basket" aria-hidden="true">
+            <div class="basket-fruit">
+              <svg viewBox="0 0 11 13"><use href="#px-mango"/></svg>
+              <svg class="miss" viewBox="0 0 10 6"><use href="#px-melon"/></svg>
+              <svg viewBox="0 0 10 6"><use href="#px-melon"/></svg>
+              <svg viewBox="0 0 11 13"><use href="#px-mango"/></svg>
+            </div>
+            <div class="basket-body"></div>
+          </div>
+
+          <div class="controls">
+            <label class="field">
+              <span>Range</span>
+              <select id="range">
+                <option value="10">1 to 10</option>
+                <option value="20">1 to 20</option>
+                <option value="100" selected>1 to 100</option>
+                <option value="1000">100 to 1,000</option>
+                <option value="10000">1,000 to 10,000</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Practice</span>
+              <select id="practice">
+                <option value="word" selected>Word to number</option>
+                <option value="number">Number to word</option>
+                <option value="listen">Listen and pick</option>
+                <option value="type">Type the number</option>
+              </select>
+            </label>
+          </div>
+
+          <p id="range-note" class="range-note"></p>
+          <details class="shortcuts">
+            <summary>Keyboard shortcuts</summary>
+            <dl>
+              <div><dt><kbd>1</kbd>-<kbd>4</kbd></dt><dd>Pick answer</dd></div>
+              <div><dt><kbd>Enter</kbd></dt><dd>Submit or next</dd></div>
+              <div><dt><kbd>L</kbd></dt><dd>Listen</dd></div>
+              <div><dt><kbd>M</kbd></dt><dd>Sound on or off</dd></div>
+              <div><dt><kbd>P</kbd> / <kbd>G</kbd></dt><dd>Play / Progress</dd></div>
+            </dl>
+          </details>
+        </aside>
+      </div>
+    </section>
+
+    <!-- PROGRESS (populated by app.js) -->
+    <section id="progress-view" class="view progress-view" role="tabpanel" aria-labelledby="progress-tab" hidden></section>
+  </main>
+</body>
+</html>
