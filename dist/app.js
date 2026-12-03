@@ -4,6 +4,7 @@ import {chime,pronounce,silence} from './audio.mjs';
 const $=id=>document.getElementById(id);
 const one=q=>document.querySelector(q);
 const key='pasar-angka:v1';
+const answerKeys=['q','w','f','p'];
 function restore() {
   try {
     const s=JSON.parse(localStorage.getItem(key));
@@ -108,7 +109,8 @@ function renderAnswers(question){
     const label=mode==='number'?words(v):fmt(v);
     const text=el('span','choice-text',label);
     if(mode==='number')text.lang='id';
-    const k=el('span','key',String(i+1));k.setAttribute('aria-hidden','true');b.append(k,text);
+    b.setAttribute('aria-keyshortcuts',answerKeys[i].toUpperCase());
+    const k=el('span','key',answerKeys[i].toUpperCase());k.setAttribute('aria-hidden','true');b.append(k,text);
     if(attempt){
       b.disabled=true;
       if(v===n)b.classList.add('correct');
@@ -140,7 +142,7 @@ function renderPlay(){
   $('feedback').textContent=attempt?(attempt.ok?'Betul! One fruit earned.':words(n)+' = '+amount+'. Back in practice.'):'';
   $('next').innerHTML=(isFinished(state)?'See your score':'Next customer')+' <kbd>Enter</kbd>';
   $('breakdown').replaceChildren();if(attempt)breakdown(n);
-  one('.console-hint').textContent=attempt?'Enter for next customer':mode==='type'?'Type your answer':'Press 1 to 4';
+  one('.console-hint').textContent=attempt?'Enter for next customer':mode==='type'?'Type your answer':'Press Q, W, F or P';
 }
 function begin(review=[]){
   stopAudio();state.round=newRound(review);ensureRound();save();showPage('play');focusQuestion();
@@ -223,12 +225,16 @@ $('practice').onchange=e=>{stopAudio();setOption('mode',e.target.value);};
 document.addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.isComposing||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
   const k=e.key.toLowerCase();
-  if(k==='p'||k==='g'){e.preventDefault();showPage(k==='p'?'play':'progress');return;}
+  if((k==='p' && page==='progress')||k==='g'){e.preventDefault();showPage(k==='p'?'play':'progress');return;}
   if(k==='m'){$('sound').click();return;}
   if(page!=='play'||state.round.done)return;
   if(k==='l'&&!$('listen').hidden){e.preventDefault();$('listen').click();}
   if(k==='enter'&&q().attempt&&(e.target===$('next')||!e.target.closest('button,a,summary'))){e.preventDefault();advance();}
-  if(/^[1-4]$/.test(k)&&q().mode!=='type'&&!q().attempt){e.preventDefault();answer(q().choices[Number(k)-1]);}
+  const choiceIndex=answerKeys.indexOf(k);
+  if(choiceIndex>=0 && q().mode!=='type' && !q().attempt){
+    e.preventDefault();
+    answer(q().choices[choiceIndex]);
+  }
 });
 window.addEventListener('storage',e=>{if(e.key===key){stopAudio();state=restore();ensureRound();showPage(page);}});
 ensureRound();save();showPage('play');
