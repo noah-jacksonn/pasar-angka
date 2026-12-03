@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {compareAnswer,fresh,grade,makeQuestion,matchesSpeech,matchesWords,newRound,words,MAX,parseDigits,restorePracticeRange,weakList} from '../public/engine.mjs';
+import {compareAnswer,fresh,grade,makeQuestion,matchesSpeech,matchesWords,newRound,words,MAX,parseDigits,restorePracticeRange,weakList,bands,mixedPlan,responseKind,skillStats} from '../public/engine.mjs';
 
 test('scale contractions apply only to a group with a multiplier of one',()=>{
   for(const [scale,name] of [[1e6,'juta'],[1e9,'miliar']]){
@@ -70,4 +70,76 @@ test('big-number practice and lookup stop at billions, including old saved revie
   restorePracticeRange(state);
   assert.equal(state.round.question.n,MAX);
   assert.ok(state.round.question.choices.every(n=>n<=MAX));
+});
+
+test('typing digits accepts grouped amounts and preserves the exercise for review',()=>{
+  const s=fresh();
+  for(const [n,input,ok] of [[40000,'40.000',true],[40000,'40,000',true],[0,'0',true],[40000,'4000',false],[0,null,false]]){
+    s.round=newRound();
+    const q=s.round.question={n,mode:'digits',attempt:null};
+    assert.equal(responseKind(q),'digits');
+    assert.ok(grade(s,input));
+    assert.equal(q.attempt.ok,ok);
+    if(input && !ok){
+      const correction=compareAnswer(q);
+      assert.equal(correction.correct.filter(x=>!x.matched).map(x=>x.word).join(''),'0');
+    }
+  }
+  assert.equal(skillStats(s).digits.correct,3);
+  s.round=newRound(weakList(s));
+  assert.equal(makeQuestion(s).mode,'digits');
+});
+
+test('manual mix levels target the specified ratios across a full run',()=>{
+  for(const [level,expect] of [['easy',[6,3,1]],['medium',[3,4,3]],['hard',[1,3,6]]]){
+    const s=fresh();
+    Object.assign(s.settings,{mode:'mixed',range:'units',mixLevel:level});
+    s.round=newRound();
+    const totals=[0,0,0];
+    for(let i=0;i<10;i++){
+      const q=s.round.question=makeQuestion(s);
+      const kind=responseKind(q);
+      totals[kind==='pick'?0:kind==='digits'?1:2]++;
+      grade(s,kind==='pick'?q.n:kind==='digits'?String(q.n):words(q.n));
+    }
+    assert.deepEqual(totals,expect);
+  }
+});
+
+test('auto mix gets harder with success and easier after misses, independently for each range',()=>{
+  let s=fresh();
+  const [units,teens]=bands;
+  const level=band=>mixedPlan(s,band,true).level;
+  function play(n,ok){
+    s.round=newRound();
+    s.round.question={mode:'word',n,attempt:null};
+    grade(s,ok?n:null);
+  }
+  assert.equal(level(units),'easy');
+  for(let i=0;i<6;i++)play(4,true);
+  assert.equal(level(units),'medium');
+  for(let i=0;i<6;i++)play(4,true);
+  assert.equal(level(units),'hard');
+  assert.equal(level(teens),'easy');
+  s=JSON.parse(JSON.stringify(s));
+  for(let i=0;i<5;i++)play(4,false);
+  assert.equal(level(units),'easy');
+  assert.equal(s.recentByRange.units.length,12);
+  s.settings.mixLevel='hard';
+  assert.equal(level(teens),'hard');
+});
+
+test('existing scores seed auto mode and the mix honors type and microphone settings',()=>{
+  const s=fresh();
+  s.records[4]={total:20,correct:18,debt:0,last:0};
+  Object.assign(s.settings,{mode:'mixed',mixedTypes:['count','speak','digits'],countReply:'speak'});
+  const plan=mixedPlan(s,bands[0],true);
+  assert.equal(plan.level,'hard');
+  assert.deepEqual(plan.groups.map(g=>g.modes),[['digits'],['speak','count']]);
+  const silent=mixedPlan(s,bands[0],false);
+  assert.equal(silent.countReply,'pick');
+  assert.deepEqual(silent.groups.map(g=>g.modes),[['count'],['digits']]);
+  s.settings.mixedTypes=['digits'];
+  s.round=newRound();
+  assert.equal(makeQuestion(s,false).mode,'digits');
 });

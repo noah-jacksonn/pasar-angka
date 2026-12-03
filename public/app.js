@@ -1,4 +1,4 @@
-import {bands, modes, questionTypes, selectedTypes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, currentStreak, isFinished, restorePracticeRange, MAX, LENGTH} from './engine.mjs';
+import {bands, modes, questionTypes, selectedTypes, mixedPlan, currentBand, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, currentStreak, isFinished, restorePracticeRange, MAX, LENGTH} from './engine.mjs';
 import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
@@ -52,7 +52,7 @@ function listen(n,control=$('listen')){
 function autoplayPrompt(){
   const question=q();
   if(page==='play' && !document.hidden && state.settings.sound && !state.round.done &&
-    question && !question.attempt && ['word','listen'].includes(question.mode)){
+    question && !question.attempt && ['word','listen','digits'].includes(question.mode)){
     listen(question.n);
   }
 }
@@ -224,13 +224,27 @@ function renderAnswers(question){
     }
   }
   if(kind==='speak'){renderSpeech(box,question);return;}
-  if(kind==='type'){
+  if(kind==='type' || kind==='digits'){
     const f=el('form','entry-form'+(attempt?(attempt.ok?' correct':' wrong'):''));
     const input=el('input');input.id='typed';input.lang='id';input.autocomplete='off';input.spellcheck=false;
-    input.maxLength=300;input.placeholder='Indonesian number words';input.setAttribute('aria-label','Answer in Indonesian');
+    const numeric=kind==='digits';
+    input.maxLength=numeric?24:300;
+    input.placeholder=numeric?'Enter digits':'Indonesian number words';
+    input.setAttribute('aria-label',numeric?'Answer in digits':'Answer in Indonesian');
+    if(numeric)input.inputMode='numeric';
     input.value=attempt?.response??'';input.disabled=Boolean(attempt);
     const submit=el('button','primary','Check');submit.type='submit';submit.disabled=Boolean(attempt);
-    f.onsubmit=e=>{e.preventDefault();if(input.value.trim())answer(input.value.trim());else input.focus();};
+    input.oninput=()=>input.setCustomValidity('');
+    f.onsubmit=e=>{
+      e.preventDefault();
+      const value=input.value.trim();
+      if(!value){input.focus();return;}
+      if(numeric && parseDigits(value)===null){
+        input.setCustomValidity('Enter a whole number in digits, like 25000 or 25.000.');
+        input.reportValidity();return;
+      }
+      answer(value);
+    };
     f.append(input,submit);box.append(f);return;
   }
   const wordChoices=mode==='number'||mode==='count';
@@ -261,12 +275,13 @@ function renderFeedback(question){
     return;
   }
   const {actual,correct}=compareAnswer(question);
+  const numeric=responseKind(question)==='digits';
   const lines=el('div','correction-lines');
   function addLine(label,tokens,editTag){
     const line=el('div','correction-line'),phrase=el('span','correction-phrase');
     phrase.lang='id';
     tokens.forEach(({word,matched},i)=>{
-      if(i)phrase.append(' ');
+      if(i && !numeric)phrase.append(' ');
       phrase.append(el(matched?'span':editTag,matched?'word-match':'',word));
     });
     line.append(el('span','correction-label',label),phrase);lines.append(line);
@@ -286,13 +301,14 @@ function renderPlay(autoSpeak=true){
   const copy={
     word:['Which number is this?',words(n)],number:['How do you say this?',amount],
     listen:['Which number did you hear?',attempt?words(n):'Listen to the vendor'],
+    digits:['Type this number in digits',words(n)],
     type:['How do you write this?',amount],speak:['Say this number in Indonesian',amount],
     count:['Answer in Indonesian',fruitUnit(n)>1?'Each mango = '+fmt(fruitUnit(n)):'How many mangoes?']
   }[mode];
   $('question-label').textContent=mode==='count'&&fruitUnit(n)>1?'What is the total in Indonesian?':copy[0];
-  $('prompt').textContent=copy[1];$('prompt').lang=mode==='word'||(mode==='listen'&&attempt)?'id':'en';
+  $('prompt').textContent=copy[1];$('prompt').lang=['word','digits'].includes(mode)||(mode==='listen'&&attempt)?'id':'en';
   $('prompt').classList.toggle('long',copy[1].length>24);
-  $('listen').hidden=!['word','listen'].includes(mode)&&!attempt;
+  $('listen').hidden=!['word','listen','digits'].includes(mode)&&!attempt;
   $('listen').onclick=()=>listen(n);
   $('listen').setAttribute('aria-label','Hear the Indonesian pronunciation');
   one('.ticket-stub b').textContent=String(r.answers.length+(attempt?0:1)).padStart(2,'0');
@@ -392,6 +408,7 @@ const modeExamples={
   word:'Read “empat belas” and pick 14.',
   number:'See 14 and pick “empat belas” from four phrases.',
   listen:'Hear “empat belas” and pick 14.',
+  digits:'See and hear “empat belas”, then type 14.',
   type:'See 14 and type “empat belas”.',
   speak:'See 14 and say “empat belas” into the microphone.',
   count:'See four mangoes. Choose, type, or say “empat”.'
@@ -399,7 +416,19 @@ const modeExamples={
 function renderMixedPicker(){
   const picker=$('mixed-picker');
   picker.hidden=state.settings.mode!=='mixed'||$('practice').disabled;
+  $('mix-level-field').hidden=picker.hidden;
+  $('mix-description').hidden=picker.hidden;
   if(picker.hidden){picker.open=false;return;}
+  const band=bands.find(b=>b.id===state.settings.range)??bands.find(b=>b.id===q()?.mixBand)??currentBand(state);
+  const {level,groups}=mixedPlan(state,band,canMixSpeech());
+  const setting=state.settings.mixLevel??'auto';
+  $('mix-level').value=setting;
+  const name=level[0].toUpperCase()+level.slice(1);
+  $('mix-level').options[0].textContent=setting==='auto'?'Auto · '+name:'Auto';
+  const weight=groups.reduce((sum,g)=>sum+g.weight,0);
+  $('mix-description').textContent=groups.map(g=>Math.round(g.weight/weight*100)+'% '+g.label).join(' · ')+
+    (setting==='auto'?'. Adjusts with your recent accuracy in this range.':'.');
+
   const selected=selectedTypes(state.settings);
   $('mixed-count').textContent=selected.length+' of '+questionTypes.length;
   for(const input of $('mixed-options').querySelectorAll('input')){
@@ -456,7 +485,7 @@ for(const [value,label] of [['auto','Adaptive path'],...bands.map(b=>[b.id,b.nam
   $('range').add(new Option(label,value));
 }
 $('practice').replaceChildren();for(const [v,label] of Object.entries(modes))$('practice').add(new Option(label,v));
-for(const [id,field] of [['range','range'],['practice','mode']]){
+for(const [id,field] of [['range','range'],['practice','mode'],['mix-level','mixLevel']]){
   const select=$(id);
   let keyboardBrowsing=false,awaitingConfirmation=false;
   function confirm(){

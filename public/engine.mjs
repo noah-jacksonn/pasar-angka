@@ -10,7 +10,7 @@ export const bands = [
   {id:'prices', label:'Rupiah', name:'Rupiah prices', low:1000, high:999999},
   {id:'big', label:'Big numbers', name:'Big numbers · millions and billions', low:1e6, high:MAX}
 ];
-export const modes = {word:'Read the words',number:'Choose the words',listen:'Listen and pick',type:'Write in Indonesian',speak:'Say it aloud',count:'Count the fruit',mixed:'Mixed practice'};
+export const modes = {word:'Read the words',number:'Choose the words',listen:'Listen and pick',digits:'Type the digits',type:'Write in Indonesian',speak:'Say it aloud',count:'Count the fruit',mixed:'Mixed practice'};
 export const questionTypes=Object.keys(modes).filter(mode=>mode!=='mixed');
 export function selectedTypes(settings){
   const saved=settings.mixedTypes;
@@ -106,11 +106,11 @@ export function currentStreak(answers) {
 }
 export const replyLabels={pick:'Choose',type:'Type',speak:'Speak'};
 export const skillLabels={
-  word:modes.word,number:modes.number,listen:modes.listen,type:modes.type,speak:modes.speak,
+  word:modes.word,number:modes.number,listen:modes.listen,digits:modes.digits,type:modes.type,speak:modes.speak,
   'count-pick':'Count · choose','count-type':'Count · type','count-speak':'Count · speak'
 };
 export const skillOf=q=>q.mode==='count'?'count-'+(q.reply??'pick'):q.mode;
-export const responseKind=q=>q.mode==='count'?(q.reply??'pick'):q.mode==='type'||q.mode==='speak'?q.mode:'pick';
+export const responseKind=q=>q.mode==='count'?(q.reply??'pick'):['type','speak','digits'].includes(q.mode)?q.mode:'pick';
 const entry=(s,n,skill)=>skill==='legacy'?s.records[n]:s.records[n]?.skills?.[skill];
 export function weakList(s){
   const items=[];
@@ -179,25 +179,67 @@ function countNumber(b){
   const unit=pick(units[b.id]);
   return rand(Math.max(1,Math.ceil(b.low/unit)),Math.min(19,Math.floor(b.high/unit)))*unit;
 }
-function nextMode(s,speech){
-  if(s.settings.mode!=='mixed')return s.settings.mode;
+const mixProfiles={
+  easy:[60,30,10],
+  medium:[30,40,30],
+  hard:[10,30,60]
+};
+const mixWindow=12;
+function autoMixLevel(s,band){
+  const recent=s.recentByRange?.[band.id]??[];
+  // Older saves have range totals but no ordered history. Phase those totals out as new answers arrive.
+  const stats=rangeStats(s,band);
+  const count=Math.min(mixWindow,stats.total);
+  const hits=recent.filter(Boolean).length;
+  const priorCount=stats.total-recent.length;
+  const estimatedHits=hits+(priorCount>0?(count-recent.length)*(stats.correct-hits)/priorCount:0);
+  if(count===mixWindow && estimatedHits>=10)return 'hard';
+  if(count>=6 && estimatedHits>=count*2/3)return 'medium';
+  return 'easy';
+}
+export function mixedPlan(s,band,speech){
+  const level=Object.hasOwn(mixProfiles,s.settings.mixLevel)?s.settings.mixLevel:autoMixLevel(s,band);
   const selected=selectedTypes(s.settings);
-  // An explicitly voice-only mix still offers the speaking screen and its typing fallback.
-  const candidates=selected.filter(mode=>mode!=='speak'||speech||selected.length===1);
-  const counts=Object.fromEntries(candidates.map(m=>[m,0]));
-  for(const a of s.round.answers){const selected=a.assignedMode??a.mode;if(selected in counts)counts[selected]++;}
-  const least=Math.min(...Object.values(counts));
-  const eligible=candidates.filter(m=>counts[m]===least);
-  const last=s.round.answers.at(-1);
-  const other=eligible.filter(m=>m!==(last?.assignedMode??last?.mode));
+  const reply=s.settings.countReply;
+  const countReply=selected.includes(reply) && (reply==='type' || (reply==='speak' && speech))?reply:'pick';
+  const groups=[
+    {label:'choices',modes:[],weight:mixProfiles[level][0]},
+    {label:'digits',modes:[],weight:mixProfiles[level][1]},
+    {label:'write/say',modes:[],weight:mixProfiles[level][2]}
+  ];
+  for(const mode of selected){
+    if(mode==='speak' && !speech && selected.length>1)continue;
+    const kind=responseKind({mode,reply:countReply});
+    const group=kind==='pick'?0:kind==='digits'?1:2;
+    groups[group].modes.push(mode);
+  }
+  return {level,countReply,groups:groups.filter(g=>g.modes.length)};
+}
+function nextMixedMode(answers,groups){
+  const counts=Object.fromEntries(groups.flatMap(g=>g.modes).map(mode=>[mode,0]));
+  for(const answer of answers){
+    const mode=answer.assignedMode??answer.mode;
+    if(Object.hasOwn(counts,mode))counts[mode]++;
+  }
+  const next=Object.values(counts).reduce((sum,n)=>sum+n,1);
+  const weight=groups.reduce((sum,g)=>sum+g.weight,0);
+  // Give the next slot to the group furthest below its share of this run.
+  const deficit=g=>next*g.weight/weight-g.modes.reduce((sum,mode)=>sum+counts[mode],0);
+  const group=groups.reduce((best,g)=>deficit(g)>deficit(best)?g:best);
+  const least=Math.min(...group.modes.map(mode=>counts[mode]));
+  const eligible=group.modes.filter(mode=>counts[mode]===least);
+  const last=answers.at(-1);
+  const other=eligible.filter(mode=>mode!==(last?.assignedMode??last?.mode));
   return pick(other.length?other:eligible);
 }
 export function makeQuestion(s,speech=true) {
   const r=s.round;
-  let mode=nextMode(s,speech);
-  let reply=s.settings.countReply??'pick';
-  if(mode==='count' && s.settings.mode==='mixed' && reply!=='pick'){
-    if(!selectedTypes(s.settings).includes(reply)||(reply==='speak'&&!speech))reply='pick';
+  const band=currentBand(s);
+  let mode=s.settings.mode,reply=s.settings.countReply??'pick';
+  if(mode==='mixed'){
+    const plan=mixedPlan(s,band,speech);
+    mode=nextMixedMode(r.answers,plan.groups);
+    reply=plan.countReply;
   }
   const recent=r.answers.slice(-2).map(a=>a.n);
   const remaining=r.review.filter(t=>entry(s,t.n,t.skill)?.debt>0);
@@ -215,7 +257,7 @@ export function makeQuestion(s,speech=true) {
   }else if(!remaining.length && due.length && (r.answers.length%3===0||Math.random()<.35)){
     n=due[0].n;
   }else{
-    const b=remaining.length?bandOf(remaining[0].n):currentBand(s);
+    const b=remaining.length?bandOf(remaining[0].n):band;
     const sample=mode==='count'?countNumber:generate;
     const choices=Array.from({length:24},()=>sample(b)).filter(v=>!recent.includes(v));
     choices.sort((a,b)=>(entry(s,a,skill)?.total??0)-(entry(s,b,skill)?.total??0) ||
@@ -223,7 +265,7 @@ export function makeQuestion(s,speech=true) {
     n=s.answered===0&&b.id==='units'?4:choices[0]??sample(b);
   }
   return {n,mode,reply:mode==='count'?reply:undefined,reviewSkill:target?.skill,
-    mixed:!r.review.length && s.settings.mode==='mixed',
+    mixBand:s.settings.mode==='mixed'?band.id:undefined,mixed:!r.review.length && s.settings.mode==='mixed',
     choices:alternatives(n,bandOf(n)),attempt:null};
 }
 function speechWords(input){
@@ -241,6 +283,10 @@ export function matchesSpeech(input,n){
 export function compareAnswer(question){
   const {response}=question.attempt;
   const kind=responseKind(question);
+  if(kind==='digits'){
+    const value=parseDigits(response);
+    return alignWords([...String(value??response)],[...String(question.n)]);
+  }
   const phrase=kind==='pick'?words(response):kind==='speak'?speechWords(response):String(response);
   const input=cleanAnswer(phrase);
   const entered=input.split(' ').filter(Boolean);
@@ -271,9 +317,14 @@ export function grade(s,response) {
   const r=s.round,q=r.question;
   if(!q||q.attempt||r.done)return false;
   const kind=responseKind(q);
-  const ok=kind==='speak'?matchesSpeech(response,q.n):
+  const ok=kind==='digits'?parseDigits(response)===q.n:kind==='speak'?matchesSpeech(response,q.n):
     kind==='type'?matchesWords(String(response),q.n):response===q.n;
   s.answered++; if(ok)s.correct++;
+  s.recentByRange??={};
+  const bandId=bandOf(q.n).id;
+  const recent=s.recentByRange[bandId]??=[];
+  recent.push(ok);
+  if(recent.length>mixWindow)recent.shift();
   const skill=skillOf(q);
   const rec=s.records[q.n]??={total:0,correct:0,debt:0,last:0};
   rec.total++;rec.correct+=Number(ok);rec.last=s.answered;

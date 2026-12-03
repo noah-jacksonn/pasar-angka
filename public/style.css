@@ -1097,3 +1097,15 @@ kbd {
   .tab { padding-inline: 10px; }
   .sound { padding-inline: 9px; }
 }
+
+
+:root {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(50 94 85 / .43) transparent;
+}
+@supports not (scrollbar-width: thin) {
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgb(50 94 85 / .43); border-radius: 8px; }
+}
+#mix-description { grid-column: 1 / -1; margin: 0; }
