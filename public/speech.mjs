@@ -1,5 +1,8 @@
 import {Scribe} from './vendor/scribe/client.mjs';
 
+const THINK_TIME_MS=90_000;
+const CONTINUE_TIME_MS=20_000;
+
 let active=null;
 let speechUnavailable=false;
 export const hasSpeech=()=>Boolean(navigator.mediaDevices?.getUserMedia && window.WebSocket && window.AudioWorkletNode);
@@ -27,7 +30,8 @@ export function finishRecording(){
   clearTimeout(session.timer);
   session.timer=setTimeout(()=>{
     if(close(session)){
-      if(session.partial)session.ui.heard(session.partial);
+      const answer=[session.confirmed,session.partial].filter(Boolean).join(' ');
+      if(answer)session.ui.heard(answer);
       else session.ui.failed('Scribe did not hear a number. Try again.');
     }
   },4000);
@@ -35,10 +39,14 @@ export function finishRecording(){
     if(close(session))session.ui.failed('Scribe disconnected. Try again.');
   }
 }
-export async function recordAnswer(ui){
+export async function recordAnswer(ui,isComplete=()=>true){
   stopRecording();
-  const session={controller:new AbortController(),ui,partial:'',ready:false,finishing:false};
+  const session={controller:new AbortController(),ui,confirmed:'',partial:'',ready:false,finishing:false};
   active=session;
+  function waitForSpeech(delay){
+    clearTimeout(session.timer);
+    session.timer=setTimeout(finishRecording,delay);
+  }
   function fail(message){if(close(session))ui.failed(message);}
   session.timer=setTimeout(()=>fail('Microphone setup timed out. Check microphone permission and try again.'),30000);
   try{
@@ -53,7 +61,7 @@ export async function recordAnswer(ui){
     }
     const connection=Scribe.connect({
       token:data.token,modelId:'scribe_v3_live',languageCode:'id',commitStrategy:'vad',
-      vadSilenceThresholdSecs:1.2,minSpeechDurationMs:80,filterBackgroundAudio:true,
+      vadSilenceThresholdSecs:2.5,minSpeechDurationMs:80,filterBackgroundAudio:true,
       microphone:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,
         workletPaths:{scribeAudioProcessor:'/vendor/scribe/processor.js'}}
     });
@@ -61,20 +69,36 @@ export async function recordAnswer(ui){
     connection.on('audio_started',()=>{
       if(active!==session)return;
       session.ready=true;speechUnavailable=false;
-      clearTimeout(session.timer);session.timer=setTimeout(finishRecording,20000);
+      waitForSpeech(THINK_TIME_MS);
       ui.started();
     });
     connection.on('partial_transcript',({text})=>{
       if(active!==session||!text?.trim())return;
+      if(session.partial===text.trim())return;
       session.partial=text.trim();
-      if(!session.finishing)ui.partial(session.partial);
+      if(!session.finishing){
+        waitForSpeech(CONTINUE_TIME_MS);
+        ui.partial([session.confirmed,session.partial].filter(Boolean).join(' '));
+      }
     });
     function heard({text}){
-      if(active!==session||!text?.trim())return;
-      if(close(session))ui.heard(text.trim());
+      if(active!==session)return;
+      const segment=text?.trim();
+      if(segment){
+        session.confirmed=[session.confirmed,segment].filter(Boolean).join(' ');
+        session.partial='';
+      }
+      if(!session.confirmed)return;
+      if(session.finishing || isComplete(session.confirmed)){
+        if(close(session))ui.heard(session.confirmed);
+      }else if(segment){
+        // A pause can end a Scribe segment while the learner is still recalling the number.
+        ui.partial(session.confirmed);
+        waitForSpeech(CONTINUE_TIME_MS);
+      }
     }
-    connection.on('final_transcript',heard);
     connection.on('committed_transcript',heard);
+    connection.on('final_transcript',heard);
     connection.on('error',error=>{
       if(active!==session)return;
       const reason=String(error?.error??error?.message??'');

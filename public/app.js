@@ -176,7 +176,7 @@ function renderSpeech(box,question){
       mic.dataset.active='yes';mic.textContent='Cancel microphone';note.textContent='Opening the microphone… Press R to cancel.';
       recordAnswer({
         cancelled(){idle('Speak again');note.textContent='Recording stopped.';},
-        started(){mic.dataset.phase='listening';mic.textContent='Finish speaking';note.textContent='Listening… Pause to submit, or press R to finish.';},
+        started(){mic.dataset.phase='listening';mic.textContent='Finish speaking';note.textContent='Listening… Take your time. Press R when you’re finished.';},
         partial(text){note.textContent='Hearing “'+text+'”';},
         finishing(){mic.dataset.phase='finishing';mic.textContent='Cancel';note.textContent='Finishing the transcript…';},
         heard(text){
@@ -185,7 +185,7 @@ function renderSpeech(box,question){
           check.hidden=false;mic.focus();
         },
         failed(message){idle('Try microphone again');note.textContent=message;}
-      });
+      },text=>matchesSpeech(text,question.n));
     });
     function idle(label){mic.dataset.active='no';delete mic.dataset.phase;mic.textContent=label;}
     mic.id='speak-answer';

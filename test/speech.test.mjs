@@ -34,3 +34,27 @@ test('Scribe connects in Indonesian and reports the finished transcript once',as
     assert.ok(socket.closed);
   }
 });
+
+test('waits for recall and joins words across a long pause',async t=>{
+  const {Scribe}=await import('../public/vendor/scribe/client.mjs');
+  t.mock.timers.enable({apis:['setTimeout']});
+  t.mock.method(globalThis,'fetch',async()=>Response.json({token:'test-token'}));
+  const handlers=new Map(),heard=[];
+  const connection={on:(event,callback)=>handlers.set(event,callback),commit:t.mock.fn(),close:t.mock.fn()};
+  t.mock.method(Scribe,'connect',()=>connection);
+  t.after(stopRecording);
+  const ui={started(){},finishing(){},partial(){},heard:text=>heard.push(text),failed:assert.fail,cancelled(){}};
+  await recordAnswer(ui,text=>text==='empat puluh ribu');
+  handlers.get('audio_started')();
+  t.mock.timers.tick(80_000);
+  handlers.get('committed_transcript')({text:'empat puluh'});
+  t.mock.timers.tick(15_000);
+  assert.equal(connection.commit.mock.callCount(),0);
+  assert.equal(connection.close.mock.callCount(),0);
+  handlers.get('partial_transcript')({text:'ribu'});
+  handlers.get('committed_transcript')({text:'ribu'});
+  assert.deepEqual(heard,['empat puluh ribu']);
+  assert.equal(connection.close.mock.callCount(),1);
+  t.mock.timers.tick(90_000);
+  assert.equal(connection.commit.mock.callCount(),0);
+});
