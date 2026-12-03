@@ -39,7 +39,7 @@ export function finishRecording(){
     if(close(session))session.ui.failed('Scribe disconnected. Try again.');
   }
 }
-export async function recordAnswer(ui,isComplete=()=>true){
+export async function recordAnswer(ui,isComplete){
   stopRecording();
   const session={controller:new AbortController(),ui,confirmed:'',partial:'',ready:false,finishing:false};
   active=session;
@@ -76,9 +76,12 @@ export async function recordAnswer(ui,isComplete=()=>true){
       if(active!==session||!text?.trim())return;
       if(session.partial===text.trim())return;
       session.partial=text.trim();
-      if(!session.finishing){
+      const answer=[session.confirmed,session.partial].filter(Boolean).join(' ');
+      if(isComplete?.(answer)){
+        if(close(session))ui.heard(answer);
+      }else if(!session.finishing){
         waitForSpeech(CONTINUE_TIME_MS);
-        ui.partial([session.confirmed,session.partial].filter(Boolean).join(' '));
+        ui.partial(answer);
       }
     });
     function heard({text}){
@@ -89,7 +92,7 @@ export async function recordAnswer(ui,isComplete=()=>true){
         session.partial='';
       }
       if(!session.confirmed)return;
-      if(session.finishing || isComplete(session.confirmed)){
+      if(session.finishing || !isComplete || isComplete(session.confirmed)){
         if(close(session))ui.heard(session.confirmed);
       }else if(segment){
         // A pause can end a Scribe segment while the learner is still recalling the number.

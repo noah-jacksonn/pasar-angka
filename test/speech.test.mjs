@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {matchesSpeech} from '../public/engine.mjs';
 import {recordAnswer,stopRecording} from '../public/speech.mjs';
 
 test('Scribe connects in Indonesian and reports the finished transcript once',async t=>{
@@ -22,13 +23,14 @@ test('Scribe connects in Indonesian and reports the finished transcript once',as
     heard:text=>events.push(['heard',text]),
     failed:assert.fail,cancelled(){}
   };
-  for(const finalEvent of ['committed_transcript','final_transcript']){
+  for(const finalEvent of ['partial_transcript','committed_transcript','final_transcript']){
     events.length=0;
-    await recordAnswer(ui);
+    await recordAnswer(ui,text=>matchesSpeech(text,20));
     assert.equal(socket.url.searchParams.get('language_code'),'id');
     socket.transcript('partial_transcript','dua');
     assert.deepEqual(events,[['partial','dua']]);
     socket.transcript(finalEvent,'dua puluh');
+    assert.deepEqual(events,[['partial','dua'],['heard','dua puluh']]);
     socket.transcript('committed_transcript','dua puluh');
     assert.deepEqual(events,[['partial','dua'],['heard','dua puluh']]);
     assert.ok(socket.closed);
@@ -52,6 +54,7 @@ test('waits for recall and joins words across a long pause',async t=>{
   assert.equal(connection.commit.mock.callCount(),0);
   assert.equal(connection.close.mock.callCount(),0);
   handlers.get('partial_transcript')({text:'ribu'});
+  assert.deepEqual(heard,['empat puluh ribu']);
   handlers.get('committed_transcript')({text:'ribu'});
   assert.deepEqual(heard,['empat puluh ribu']);
   assert.equal(connection.close.mock.callCount(),1);
