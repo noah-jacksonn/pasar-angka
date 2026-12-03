@@ -3,14 +3,12 @@ const digits = 'nol satu dua tiga empat lima enam tujuh delapan sembilan'.split(
 export const MAX = 999_999_999_999_999;
 export const scales = [[1e12, 'triliun'], [1e9, 'miliar'], [1e6, 'juta'], [1e3, 'ribu']];
 export const bands = [
-  {id:'units', name:'Basics · 0 to 10', low:0, high:10},
-  {id:'teens', name:'Teens · 11 to 19', low:11, high:19},
-  {id:'tens', name:'Tens · 20 to 99', low:20, high:99},
-  {id:'hundreds', name:'Hundreds', low:100, high:999},
-  {id:'prices', name:'Rupiah prices', low:1000, high:999999},
-  {id:'millions', name:'Millions', low:1e6, high:1e9-1},
-  {id:'billions', name:'Billions', low:1e9, high:1e12-1},
-  {id:'trillions', name:'Trillions', low:1e12, high:MAX}
+  {id:'units', label:'Basics', name:'Basics · 0 to 10', low:0, high:10},
+  {id:'teens', label:'Teens', name:'Teens · 11 to 19', low:11, high:19},
+  {id:'tens', label:'Tens', name:'Tens · 20 to 99', low:20, high:99},
+  {id:'hundreds', label:'Hundreds', name:'Hundreds', low:100, high:999},
+  {id:'prices', label:'Rupiah', name:'Rupiah prices', low:1000, high:999999},
+  {id:'big', label:'Big numbers', name:'Big numbers · millions and up', low:1e6, high:MAX}
 ];
 export const modes = {word:'Read the words',number:'Choose the words',listen:'Listen and pick',type:'Write in Indonesian'};
 export const fmt = n => n.toLocaleString('id-ID');
@@ -70,15 +68,25 @@ export function rangeStats(s,band) {
   }
   return {correct,total,seen};
 }
+export function adaptivePath(s) {
+  return bands.map(band=>{
+    const stats=rangeStats(s,band);
+    const seenGoal=band.high<20 ? band.high-band.low+1 : 6;
+    const complete=stats.seen>=seenGoal && stats.correct>=8 && stats.correct>=stats.total*0.75;
+    return {band,...stats,seenGoal,complete};
+  });
+}
 export function currentBand(s) {
   if(s.settings.range!=='auto') return bands.find(b=>b.id===s.settings.range)??bands[0];
-  return bands.find(b=>{const r=rangeStats(s,b);return r.seen<(b.high<20 ? b.high-b.low+1 : 6) || r.correct<8 || r.correct/r.total<0.75;})??pick(bands);
+  return adaptivePath(s).find(stage=>!stage.complete)?.band??pick(bands);
 }
 function generate(b) {
   if (b.high<1000) return rand(b.low,b.high);
   if (b.id==='prices') return Math.random()<0.8 ? pick([1,2,3,4,5,6,7,8,9,10,12,15,18,20,25,30,35,40,45,50,60,75,80,90,100,120,150,200,250,500])*1000+pick([0,0,0,500]) : rand(b.low,b.high);
-  const unit=b.low;
-  if(Math.random()<0.04)return rand(b.low,b.high);
+  // Most big-number practice uses millions, the most useful scale for prices.
+  const roll=Math.random();
+  const unit=roll<0.8 ? 1e6 : roll<0.95 ? 1e9 : 1e12;
+  if(Math.random()<0.04)return rand(unit,unit*1000-1);
   return Math.random()<0.9 ? rand(1,99)*unit + pick([0,0,0,rand(1,9)*unit/10]) : rand(1,999)*unit+rand(1,999)*unit/1000;
 }
 function alternatives(n,b) {

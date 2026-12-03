@@ -127,7 +127,7 @@
               <div class="round-foot">
                 <button class="reveal" id="reveal" type="button">Teach me this one</button>
                 <p id="feedback" class="feedback good" aria-live="polite"></p>
-                <button id="next" class="primary next" type="button">Next customer <kbd>Enter</kbd></button>
+                <button id="next" class="primary next" type="button" aria-keyshortcuts="Enter Tab"><span id="next-label">Next customer</span> <span class="key-hint" aria-hidden="true"><kbd>Enter</kbd> or <kbd>Tab</kbd></span></button>
               </div>
 
               <div id="breakdown" class="breakdown" aria-label="How the number is built"></div>
@@ -144,11 +144,14 @@
             </section>
           </div>
 
-          <div class="console-bottom" aria-hidden="true">
-            <span class="grille"><i></i><i></i><i></i><i></i></span>
-            <span class="console-hint">Press Q, W, F or P</span>
-            <span class="pads"><i class="pad-a">A</i><i class="pad-b">B</i></span>
-          </div>
+          <footer id="path-map" class="path-map">
+            <div class="path-head">
+              <h2 id="path-title" class="path-title">Adaptive path</h2>
+              <p id="path-position" class="path-position" aria-live="polite">Stage 1 of 6</p>
+            </div>
+            <ol id="path-stops" class="path-stops" aria-labelledby="path-title"></ol>
+            <p id="path-detail" class="path-detail"></p>
+          </footer>
         </div>
 
         <aside class="run" aria-labelledby="run-title">
@@ -206,7 +209,8 @@
             <summary>Keyboard shortcuts</summary>
             <dl>
               <div><dt><kbd>Q</kbd> <kbd>W</kbd> <kbd>F</kbd> <kbd>P</kbd></dt><dd>Pick answer</dd></div>
-              <div><dt><kbd>Enter</kbd></dt><dd>Submit or next</dd></div>
+              <div><dt><kbd>Enter</kbd></dt><dd>Submit typed answer</dd></div>
+              <div><dt><kbd>Enter</kbd> or <kbd>Tab</kbd></dt><dd>Next customer after grading</dd></div>
               <div><dt><kbd>L</kbd></dt><dd>Listen</dd></div>
               <div><dt><kbd>M</kbd></dt><dd>Sound on or off</dd></div>
               <div><dt><kbd>G</kbd></dt><dd>Open Progress</dd></div>

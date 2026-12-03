@@ -1,4 +1,4 @@
-import {bands, modes, words, fmt, parts, parseDigits, percent, currentBand, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
+import {bands, modes, words, fmt, parts, parseDigits, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
 const $=id=>document.getElementById(id);
@@ -8,7 +8,10 @@ const answerKeys=['q','w','f','p'];
 function restore() {
   try {
     const s=JSON.parse(localStorage.getItem(key));
-    if(s?.version===1 && s.records && s.settings && Number.isInteger(s.answered))return s;
+    if(s?.version===1 && s.records && s.settings && Number.isInteger(s.answered)){
+      if(['millions','billions','trillions'].includes(s.settings.range))s.settings.range='big';
+      return s;
+    }
   } catch {}
   return fresh();
 }
@@ -60,6 +63,33 @@ function showPage(name){
   }
   if(page==='progress')renderProgress();else renderPlay();
 }
+function renderPath(stages,current){
+  const map=$('path-map');
+  map.hidden=state.settings.range!=='auto';
+  if(map.hidden)return;
+  const stops=$('path-stops');
+  stops.replaceChildren();
+  for(const stage of stages){
+    const stop=el('li');
+    stop.dataset.state=stage.complete?'done':stage===current?'current':'upcoming';
+    if(stage===current)stop.setAttribute('aria-current','step');
+    const icon=el('span','stop-icon');
+    icon.setAttribute('aria-hidden','true');
+    stop.append(icon,el('span','stop-label',stage.band.label));
+    const statusLabel={done:'complete',current:'current stage',upcoming:'ahead'}[stop.dataset.state];
+    stop.setAttribute('aria-label',stage.band.label+', '+statusLabel);
+    stops.append(stop);
+  }
+  $('path-position').textContent=current?'Stage '+(stages.indexOf(current)+1)+' of '+stages.length:'Path complete';
+  if(current){
+    const {seen,seenGoal,correct,total}=current;
+    const accuracy=total?Math.floor(100*correct/total)+'%':'–';
+    $('path-detail').textContent=Math.min(seen,seenGoal)+'/'+seenGoal+' numbers seen · '+
+      Math.min(correct,8)+'/8 correct · '+accuracy+' accuracy (goal 75%)';
+  }else{
+    $('path-detail').textContent='All six stages complete. Keep playing for mixed practice.';
+  }
+}
 function renderSidebar(){
   const r=state.round, a=r.answers, total=a.length,wins=a.filter(v=>v.ok).length;
   let streak=0;for(const v of a)streak=v.ok?streak+1:0;
@@ -68,10 +98,19 @@ function renderSidebar(){
   $('score').textContent=percent(wins,total);$('streak').textContent=streak;
   $('fruit-count').innerHTML='<i></i>'+wins+' / '+LENGTH;
   one('.basket-fruit').innerHTML=Array.from({length:wins},(_,i)=>fruit(i)).join('');
-  const b=currentBand(state);
+  const stages=adaptivePath(state);
+  const current=stages.find(stage=>!stage.complete);
+  renderPath(stages,current);
   $('range').value=state.settings.range;$('practice').value=state.settings.mode;
   $('range').disabled=r.review.length>0&&!r.done;
-  $('range-note').textContent=r.review.length&&!r.done?'Review run · Two correct recalls clear a missed number.':state.settings.range==='auto'?'Adaptive path · '+b.name:'Practicing '+b.name.toLowerCase()+'.';
+  if(r.review.length&&!r.done){
+    $('range-note').textContent='Review run · Two correct recalls clear a missed number.';
+  }else if(state.settings.range==='auto'){
+    $('range-note').textContent=current?'Adaptive path · '+current.band.name:'Mixed practice';
+  }else{
+    const selected=bands.find(b=>b.id===state.settings.range)??bands[0];
+    $('range-note').textContent='Practicing '+selected.name.toLowerCase()+'.';
+  }
   $('sound').setAttribute('aria-pressed',String(state.settings.sound));
   $('sound').setAttribute('aria-label','Game sounds '+(state.settings.sound?'on':'off'));
   one('.sound-label').textContent=state.settings.sound?'On':'Off';
@@ -128,7 +167,7 @@ function renderAnswers(question){
 function renderPlay(){
   const r=state.round;renderSidebar();
   $('round-card').hidden=r.done;$('result').hidden=!r.done;
-  if(r.done){one('.console-hint').textContent='Run complete';renderResult();return;}
+  if(r.done){renderResult();return;}
   const {n,mode,attempt}=q(),amount=fmt(n);
   const copy={
     word:['Which number is this?',words(n)],number:['How do you say this?',amount],
@@ -146,9 +185,8 @@ function renderPlay(){
   $('next').hidden=!attempt;$('reveal').hidden=Boolean(attempt);
   $('feedback').className='feedback'+(attempt?(attempt.ok?' good':' bad'):'');
   $('feedback').textContent=attempt?(attempt.ok?'Betul! One fruit earned.':words(n)+' = '+amount+'. Back in practice.'):'';
-  $('next').innerHTML=(isFinished(state)?'See your score':'Next customer')+' <kbd>Enter</kbd>';
+  $('next-label').textContent=isFinished(state)?'See your score':'Next customer';
   $('breakdown').replaceChildren();if(attempt)breakdown(n);
-  one('.console-hint').textContent=attempt?'Enter for next customer':mode==='type'?'Type your answer':'Press Q, W, F or P';
   autoplayPrompt();
 }
 function begin(review=[]){
@@ -235,7 +273,12 @@ document.addEventListener('keydown',e=>{
   if(k==='m'){$('sound').click();return;}
   if(page!=='play'||state.round.done)return;
   if(k==='l'&&!$('listen').hidden){e.preventDefault();$('listen').click();}
-  if(k==='enter'&&q().attempt&&(e.target===$('next')||!e.target.closest('button,a,summary'))){e.preventDefault();advance();}
+  const nextKey=k==='enter'||(k==='tab'&&!e.shiftKey);
+  if(nextKey && q().attempt && (e.target===$('next')||!e.target.closest('button,a,summary'))){
+    e.preventDefault();
+    advance();
+    return;
+  }
   const choiceIndex=answerKeys.indexOf(k);
   if(choiceIndex>=0 && q().mode!=='type' && !q().attempt){
     e.preventDefault();
