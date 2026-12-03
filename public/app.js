@@ -1,5 +1,5 @@
 import {bands, modes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
-import {canMixSpeech,hasSpeech,recordAnswer,stopRecording} from './speech.mjs';
+import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
 const $=id=>document.getElementById(id);
@@ -153,7 +153,7 @@ function renderSpeech(box,question){
     return;
   }
   const controls=el('div','speech-actions');
-  const note=el('p','speech-line',hasSpeech()?'Speak in Indonesian. Your browser may send audio to its speech service.':'This browser has no speech recognition. You can type this answer.');
+  const note=el('p','speech-line',hasSpeech()?'ElevenLabs Scribe listens for your Indonesian number.':'Microphone capture is unavailable here. Open the game in your browser or type this answer.');
   note.setAttribute('role','status');
   const fallback=button('Type instead','reveal',()=>changeReply('type'));
   if(hasSpeech()){
@@ -161,6 +161,7 @@ function renderSpeech(box,question){
     const check=button('Check what I said','primary',()=>answer(transcript));
     check.hidden=true;
     const mic=button('Speak answer','secondary',()=>{
+      if(mic.dataset.phase==='listening'){finishRecording();return;}
       if(mic.dataset.active==='yes'){
         stopRecording();idle('Speak again');note.textContent='Recording cancelled.';return;
       }
@@ -168,12 +169,14 @@ function renderSpeech(box,question){
       mic.dataset.active='yes';mic.textContent='Cancel microphone';note.textContent='Opening the microphone…';
       recordAnswer({
         cancelled(){idle('Speak again');note.textContent='Recording stopped.';},
-        started(){note.textContent='Listening for your Indonesian answer…';},
+        started(){mic.dataset.phase='listening';mic.textContent='Finish speaking';note.textContent='Listening… Say your number, then pause.';},
+        partial(text){note.textContent='Hearing “'+text+'”';},
+        finishing(){mic.dataset.phase='finishing';mic.textContent='Cancel';note.textContent='Finishing the transcript…';},
         heard(text){transcript=text;idle('Record again');note.textContent='Heard “'+text+'”';check.hidden=false;check.focus();},
         failed(message){idle('Try microphone again');note.textContent=message;}
       });
     });
-    function idle(label){mic.dataset.active='no';mic.textContent=label;}
+    function idle(label){mic.dataset.active='no';delete mic.dataset.phase;mic.textContent=label;}
     controls.append(mic,check);
   }
   controls.append(fallback);box.append(controls,note);
