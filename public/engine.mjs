@@ -185,14 +185,46 @@ export function makeQuestion(s,speech=true) {
   return {n,mode,reply:mode==='count'?reply:undefined,mixed:s.settings.mode==='mixed',
     choices:alternatives(n,bandOf(n)),attempt:null};
 }
-export function matchesSpeech(input,n){
+function speechWords(input){
   // A recognizer may transcribe the same utterance as “40 ribu” or “40.000”.
   const transcript=String(input??'').trim().replace(/[.!?,]+$/,'');
-  const expanded=transcript.split(/\s+/).map(token=>{
+  return transcript.split(/\s+/).map(token=>{
     const value=parseDigits(token);
     return value===null?token:words(value);
   }).join(' ');
-  return matchesWords(expanded,n);
+}
+export function matchesSpeech(input,n){
+  return matchesWords(speechWords(input),n);
+}
+// Align whole words so one omission does not flag every word that follows it.
+export function compareAnswer(question){
+  const {response}=question.attempt;
+  const kind=responseKind(question);
+  const phrase=kind==='pick'?words(response):kind==='speak'?speechWords(response):String(response);
+  const entered=phrase.toLowerCase().trim().split(/[-\s]+/).filter(Boolean);
+  let target=words(question.n);
+  // Keep equivalent forms in the learner's wording when another part was wrong.
+  const input=entered.join(' ');
+  for(const [short,long] of [['seratus','satu ratus'],['seribu','satu ribu'],
+    ['sejuta','satu juta'],['semiliar','satu miliar'],['setriliun','satu triliun']]){
+    if(input.split(' ').includes(short))target=target.replace(long,short);
+    else if((' '+input+' ').includes(' '+long+' '))target=target.replace(short,long);
+  }
+  const expected=target.split(' ');
+  const lengths=Array.from({length:entered.length+1},()=>new Uint16Array(expected.length+1));
+  for(let i=entered.length-1;i>=0;i--){
+    for(let j=expected.length-1;j>=0;j--){
+      lengths[i][j]=entered[i]===expected[j]?1+lengths[i+1][j+1]:Math.max(lengths[i+1][j],lengths[i][j+1]);
+    }
+  }
+  const actual=entered.map(word=>({word,matched:false})),correct=expected.map(word=>({word,matched:false}));
+  let i=0,j=0;
+  while(i<actual.length&&j<correct.length){
+    if(entered[i]===expected[j]){actual[i++].matched=true;correct[j++].matched=true;}
+    else if(lengths[i+1][j]>=lengths[i][j+1])i++;
+    else j++;
+  }
+  return {actual,correct};
 }
 export function grade(s,response) {
   const r=s.round,q=r.question;

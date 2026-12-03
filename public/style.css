@@ -500,6 +500,16 @@ kbd {
 .feedback.good::before { content: "✓"; background: var(--rind); }
 .feedback.bad::before { content: "!"; background: var(--melon-deep); }
 
+.feedback.word-comparison { background: var(--paper); color: var(--ink); border-color: var(--mint-deep); }
+.feedback.word-comparison::before { display: none; }
+.correction-lines { display: grid; gap: .55rem; min-width: 0; }
+.correction-line { display: grid; gap: .12rem; }
+.correction-label, .correction-note { color: var(--ink-soft); font-size: .85rem; }
+.correction-phrase { font-weight: 750; line-height: 1.55; overflow-wrap: anywhere; }
+.correction-phrase .word-match, .correction-phrase ins { color: #1d6b42; }
+.correction-phrase ins { background: var(--rind-soft); text-underline-offset: .18em; text-decoration-thickness: 2px; }
+.correction-phrase del { color: #a62a3c; background: var(--melon-soft); text-decoration-thickness: 2px; }
+
 .primary, .secondary {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;
   min-height: 52px; padding: 0 22px;

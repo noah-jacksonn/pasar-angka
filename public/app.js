@@ -1,4 +1,4 @@
-import {bands, modes, questionTypes, selectedTypes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
+import {bands, modes, questionTypes, selectedTypes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
 import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
@@ -245,6 +245,33 @@ function renderAnswers(question){
     grid.append(b);
   });box.append(grid);
 }
+function renderFeedback(question){
+  const box=$('feedback'),attempt=question.attempt;
+  box.replaceChildren();
+  box.className='feedback'+(attempt?(attempt.ok?' good':' bad'):'');
+  if(!attempt)return;
+  if(attempt.ok){box.textContent='Betul! One fruit earned.';return;}
+  if(attempt.response==null){
+    box.textContent=words(question.n)+' = '+fmt(question.n)+'. Back in practice.';
+    return;
+  }
+  const {actual,correct}=compareAnswer(question);
+  const lines=el('div','correction-lines');
+  function addLine(label,tokens,editTag){
+    const line=el('div','correction-line'),phrase=el('span','correction-phrase');
+    phrase.lang='id';
+    tokens.forEach(({word,matched},i)=>{
+      if(i)phrase.append(' ');
+      phrase.append(el(matched?'span':editTag,matched?'word-match':'',word));
+    });
+    line.append(el('span','correction-label',label),phrase);lines.append(line);
+  }
+  const chosenNumber=responseKind(question)==='pick'?' · '+fmt(attempt.response):'';
+  addLine('Your answer'+chosenNumber,actual,'del');
+  addLine('Correct · '+fmt(question.n),correct,'ins');
+  lines.append(el('small','correction-note','Back in practice.'));
+  box.classList.add('word-comparison');box.append(lines);
+}
 function renderPlay(){
   stopRecording();
   const r=state.round;renderSidebar();
@@ -266,8 +293,7 @@ function renderPlay(){
   one('.ticket-stub b').textContent=String(r.answers.length+(attempt?0:1)).padStart(2,'0');
   renderAnswers(q());
   $('next').hidden=!attempt;$('reveal').hidden=Boolean(attempt);
-  $('feedback').className='feedback'+(attempt?(attempt.ok?' good':' bad'):'');
-  $('feedback').textContent=attempt?(attempt.ok?'Betul! One fruit earned.':words(n)+' = '+amount+'. Back in practice.'):'';
+  renderFeedback(q());
   $('next-label').textContent=isFinished(state)?'See your score':'Next customer';
   $('breakdown').replaceChildren();if(attempt)breakdown(n);
   autoplayPrompt();

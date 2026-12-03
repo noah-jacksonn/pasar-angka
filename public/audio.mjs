@@ -1,5 +1,7 @@
 import {phrases,words} from './engine.mjs';
+import {pronunciationVoices} from './pronunciation-voices.mjs';
 let context,playing=[],serial=0,unlockListeners;
+let lastNumber,voiceDirectory='audio/';
 const clips = new Map();
 function output() {
   context??=new (window.AudioContext||window.webkitAudioContext)();
@@ -12,16 +14,17 @@ export function silence() {
   playing=[];
   window.speechSynthesis?.cancel();
 }
-async function buffer(phrase) {
-  if(!clips.has(phrase)) {
-    const job=fetch('audio/'+phrase.replaceAll(' ','-')+'.mp3').then(res=>{
+async function buffer(phrase,directory) {
+  const path=directory+phrase.replaceAll(' ','-')+'.mp3';
+  if(!clips.has(path)) {
+    const job=fetch(path).then(res=>{
       if(!res.ok)throw Error('Clip unavailable');
       return res.arrayBuffer();
     }).then(bytes=>output().decodeAudioData(bytes));
-    clips.set(phrase,job);
-    job.catch(()=>clips.delete(phrase));
+    clips.set(path,job);
+    job.catch(()=>clips.delete(path));
   }
-  return clips.get(phrase);
+  return clips.get(path);
 }
 export async function pronounce(n,onEnd,onBlocked) {
   silence();
@@ -40,7 +43,19 @@ export async function pronounce(n,onEnd,onBlocked) {
       if(id!==serial)return;
       onBlocked?.(false);
     }
-    const sounds=await Promise.all(phrases(n).map(buffer));
+    if(lastNumber!==n && pronunciationVoices.length){
+      const voice=pronunciationVoices[Math.floor(Math.random()*pronunciationVoices.length)];
+      voiceDirectory='audio/'+voice+'/';
+    }
+    lastNumber=n;
+    const parts=phrases(n);
+    const directory=voiceDirectory;
+    let sounds;
+    try {sounds=await Promise.all(parts.map(part=>buffer(part,directory)));}
+    catch(error){
+      if(directory==='audio/'||id!==serial)throw error;
+      sounds=await Promise.all(parts.map(part=>buffer(part,'audio/')));
+    }
     if(id!==serial)return;
     let t=ac.currentTime+0.03;
     sounds.forEach((clip,i)=>{
