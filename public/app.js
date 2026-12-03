@@ -1,4 +1,4 @@
-import {bands, modes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
+import {bands, modes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
 import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
@@ -158,8 +158,13 @@ function renderSpeech(box,question){
   const fallback=button('Type instead','reveal',()=>changeReply('type'));
   if(hasSpeech()){
     let transcript='';
-    const check=button('Check what I said','primary',()=>answer(transcript));
+    const check=button('Submit this answer','primary',()=>answer(transcript));
     check.hidden=true;
+    function scoreMatch(text){
+      if(!matchesSpeech(text,question.n))return false;
+      answer(text);
+      return true;
+    }
     const mic=button('Speak answer','secondary',()=>{
       if(mic.dataset.phase==='listening'){finishRecording();return;}
       if(mic.dataset.active==='yes'){
@@ -169,10 +174,14 @@ function renderSpeech(box,question){
       mic.dataset.active='yes';mic.textContent='Cancel microphone';note.textContent='Opening the microphone…';
       recordAnswer({
         cancelled(){idle('Speak again');note.textContent='Recording stopped.';},
-        started(){mic.dataset.phase='listening';mic.textContent='Finish speaking';note.textContent='Listening… Say your number, then pause.';},
-        partial(text){note.textContent='Hearing “'+text+'”';},
+        started(){mic.dataset.phase='listening';mic.textContent='Finish speaking';note.textContent='Listening… A match scores automatically.';},
+        partial(text){if(!scoreMatch(text))note.textContent='Hearing “'+text+'”';},
         finishing(){mic.dataset.phase='finishing';mic.textContent='Cancel';note.textContent='Finishing the transcript…';},
-        heard(text){transcript=text;idle('Record again');note.textContent='Heard “'+text+'”';check.hidden=false;check.focus();},
+        heard(text){
+          if(scoreMatch(text))return;
+          transcript=text;idle('Record again');note.textContent='Heard “'+text+'”. Record again or submit this answer.';
+          check.hidden=false;mic.focus();
+        },
         failed(message){idle('Try microphone again');note.textContent=message;}
       });
     });
