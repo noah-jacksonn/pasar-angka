@@ -1,14 +1,14 @@
 export const LENGTH = 10;
 const digits = 'nol satu dua tiga empat lima enam tujuh delapan sembilan'.split(' ');
-export const MAX = 999_999_999_999_999;
-export const scales = [[1e12, 'triliun'], [1e9, 'miliar'], [1e6, 'juta'], [1e3, 'ribu']];
+export const MAX = 999_999_999_999;
+export const scales = [[1e9, 'miliar'], [1e6, 'juta'], [1e3, 'ribu']];
 export const bands = [
   {id:'units', label:'Basics', name:'Basics · 0 to 10', low:0, high:10},
   {id:'teens', label:'Teens', name:'Teens · 11 to 19', low:11, high:19},
   {id:'tens', label:'Tens', name:'Tens · 20 to 99', low:20, high:99},
   {id:'hundreds', label:'Hundreds', name:'Hundreds', low:100, high:999},
   {id:'prices', label:'Rupiah', name:'Rupiah prices', low:1000, high:999999},
-  {id:'big', label:'Big numbers', name:'Big numbers · millions and up', low:1e6, high:MAX}
+  {id:'big', label:'Big numbers', name:'Big numbers · millions and billions', low:1e6, high:MAX}
 ];
 export const modes = {word:'Read the words',number:'Choose the words',listen:'Listen and pick',type:'Write in Indonesian',speak:'Say it aloud',count:'Count the fruit',mixed:'Mixed practice'};
 export const questionTypes=Object.keys(modes).filter(mode=>mode!=='mixed');
@@ -59,7 +59,7 @@ function cleanAnswer(input) {
   return String(input??'').toLowerCase().replace(/(?<!\d)[.,]|[.,](?!\d)|[!?;:]/g,' ')
     .replace(/[-\s]+/g,' ').trim();
 }
-const shortScales=new Map([[1e6,'sejuta'],[1e9,'semiliar'],[1e12,'setriliun']]);
+const shortScales=new Map([[1e6,'sejuta'],[1e9,'semiliar']]);
 const longForms={seratus:'satu ratus',seribu:'satu ribu'};
 
 // Each group may use its own spelling. Only a whole one-million group can become "sejuta".
@@ -84,6 +84,21 @@ export function fresh() {
   return {version:1,records:{},answered:0,correct:0,runs:0,best:0,settings:{range:'auto',mode:'word',sound:true},round:null};
 }
 export const newRound = (review = []) => ({answers:[],question:null,review:[...review],done:false});
+export function restorePracticeRange(s){
+  if(['millions','billions','trillions'].includes(s.settings.range))s.settings.range='big';
+  const round=s.round;
+  if(!round)return;
+  const wasReview=round.review.length>0;
+  round.review=round.review.map(t=>typeof t==='number'?{n:t,skill:'legacy'}:t).filter(t=>t.n<=MAX);
+  const question=round.question;
+  if(question?.n>MAX || (typeof question?.attempt?.response==='number' && question.attempt.response>MAX)){
+    round.question=null;
+    if(round.answers.length && (isFinished(s) || (wasReview && !round.review.length)))round.done=true;
+  }else if(question?.choices.some(n=>n>MAX)){
+    const replacements=alternatives(question.n,bandOf(question.n)).filter(n=>!question.choices.includes(n));
+    question.choices=question.choices.map(n=>n>MAX?replacements.pop():n);
+  }
+}
 export function currentStreak(answers) {
   let streak=0;
   for(const answer of answers)streak=answer.ok?streak+1:0;
@@ -100,6 +115,7 @@ const entry=(s,n,skill)=>skill==='legacy'?s.records[n]:s.records[n]?.skills?.[sk
 export function weakList(s){
   const items=[];
   for(const [num,record] of Object.entries(s.records)){
+    if(Number(num)>MAX)continue;
     for(const [skill,r] of [['legacy',record],...Object.entries(record.skills??{})]){
       if(r.debt>0)items.push({n:Number(num),skill,debt:r.debt,last:r.last});
     }
@@ -136,8 +152,7 @@ function generate(b) {
   if (b.high<1000) return rand(b.low,b.high);
   if (b.id==='prices') return Math.random()<0.8 ? pick([1,2,3,4,5,6,7,8,9,10,12,15,18,20,25,30,35,40,45,50,60,75,80,90,100,120,150,200,250,500])*1000+pick([0,0,0,500]) : rand(b.low,b.high);
   // Most big-number practice uses millions, the most useful scale for prices.
-  const roll=Math.random();
-  const unit=roll<0.8 ? 1e6 : roll<0.95 ? 1e9 : 1e12;
+  const unit=Math.random()<0.8 ? 1e6 : 1e9;
   if(Math.random()<0.04)return rand(unit,unit*1000-1);
   return Math.random()<0.9 ? rand(1,99)*unit + pick([0,0,0,rand(1,9)*unit/10]) : rand(1,999)*unit+rand(1,999)*unit/1000;
 }
@@ -160,7 +175,7 @@ export function fruitUnit(n){
 }
 function countNumber(b){
   if(b.high<=19)return generate(b);
-  const units={tens:[10],hundreds:[100],prices:[1000,10000],big:[1e6,1e9,1e12]};
+  const units={tens:[10],hundreds:[100],prices:[1000,10000],big:[1e6,1e9]};
   const unit=pick(units[b.id]);
   return rand(Math.max(1,Math.ceil(b.low/unit)),Math.min(19,Math.floor(b.high/unit)))*unit;
 }

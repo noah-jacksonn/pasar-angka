@@ -1,4 +1,4 @@
-import {bands, modes, questionTypes, selectedTypes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, currentStreak, isFinished, LENGTH} from './engine.mjs';
+import {bands, modes, questionTypes, selectedTypes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, currentStreak, isFinished, restorePracticeRange, MAX, LENGTH} from './engine.mjs';
 import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
@@ -10,8 +10,7 @@ function restore() {
   try {
     const s=JSON.parse(localStorage.getItem(key));
     if(s?.version===1 && s.records && s.settings && Number.isInteger(s.answered)){
-      if(['millions','billions','trillions'].includes(s.settings.range))s.settings.range='big';
-      if(s.round?.review)s.round.review=s.round.review.map(t=>typeof t==='number'?{n:t,skill:'legacy'}:t);
+      restorePracticeRange(s);
       return s;
     }
   } catch {}
@@ -25,7 +24,7 @@ function save(){
 }
 function ensureRound(){
   state.round??=newRound();
-  if(!state.round.question)state.round.question=makeQuestion(state,canMixSpeech());
+  if(!state.round.done && !state.round.question)state.round.question=makeQuestion(state,canMixSpeech());
 }
 function el(tag,cls,txt){
   const node=document.createElement(tag);
@@ -134,7 +133,7 @@ function breakdown(n){
     n<100 ? 'Puluh means tens. '+words(n-n%10)+' is '+Math.floor(n/10)+' × 10.' :
     n<1000 ? 'Ratus means hundreds. Seratus is one hundred.' :
     n<1e6 ? 'Ribu means thousand. Seribu is one thousand.' :
-    n<1e9 ? 'Juta means million.' : n<1e12 ? 'Miliar means billion.' : 'Triliun means trillion.';
+    n<1e9 ? 'Juta means million.' : 'Miliar means billion.';
   if(rule)box.append(el('p','pattern-note',rule));
   for(const [i,[name,v]] of chunks.entries()) {
     if(i)box.append(el('span','op','+'));
@@ -381,11 +380,11 @@ function renderProgress(){
     rows.append(statRow(b.name,correct,total));
   }
   skills.append(rows);
-  const dict=el('section','ledger');dict.append(el('h3','','Look up a number'),el('p','','Try a price like 40.000, or any whole number below one quadrillion.'));
+  const dict=el('section','ledger');dict.append(el('h3','','Look up a number'),el('p','','Try a price like 40.000, or a number in the millions or billions.'));
   const f=el('form','entry-form'),input=el('input');input.setAttribute('aria-label','Number to look up');input.inputMode='numeric';input.placeholder='40.000';input.maxLength=24;
   const submit=el('button','primary','Look up');submit.type='submit';f.append(input,submit);
   const out=el('p','lookup-result');out.setAttribute('aria-live','polite');
-  f.onsubmit=e=>{e.preventDefault();stopAudio();const n=parseDigits(input.value);out.replaceChildren();if(n===null){out.textContent='Enter a whole number from 0 to 999.999.999.999.999.';return;}
+  f.onsubmit=e=>{e.preventDefault();stopAudio();const n=parseDigits(input.value);out.replaceChildren();if(n===null){out.textContent='Enter a whole number from 0 to '+fmt(MAX)+'.';return;}
     const name=el('strong','',words(n));name.lang='id';const b=button('Listen','secondary',()=>listen(n,b));out.append(name,b);};
   dict.append(f,out);view.append(modePanel,section,skills,dict);
 }

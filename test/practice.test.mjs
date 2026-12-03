@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {compareAnswer,fresh,grade,makeQuestion,matchesSpeech,matchesWords,newRound,words} from '../public/engine.mjs';
+import {compareAnswer,fresh,grade,makeQuestion,matchesSpeech,matchesWords,newRound,words,MAX,parseDigits,restorePracticeRange,weakList} from '../public/engine.mjs';
 
 test('scale contractions apply only to a group with a multiplier of one',()=>{
-  for(const [scale,name] of [[1e6,'juta'],[1e9,'miliar'],[1e12,'triliun']]){
+  for(const [scale,name] of [[1e6,'juta'],[1e9,'miliar']]){
     assert.ok(matchesWords('se'+name,scale));
     assert.ok(matchesWords('satu '+name,scale));
     assert.equal(matchesWords('dua puluh se'+name,21*scale),false);
@@ -41,4 +41,33 @@ test('typing a missed speaking question clears review debt without counting as m
   assert.equal(s.records[4].skills.speak.correct,0);
   assert.equal(s.records[4].skills.type.correct,2);
   assert.equal(s.mixed,undefined);
+});
+
+test('big-number practice and lookup stop at billions, including old saved reviews',()=>{
+  const state=fresh();
+  state.settings.range='trillions';
+  state.records[1e12]={total:1,correct:0,debt:2,last:1};
+  state.answered=1;
+  state.round=newRound([1e12]);
+  state.round.question={n:1e12,choices:[1e12],attempt:null};
+  restorePracticeRange(state);
+  assert.equal(state.settings.range,'big');
+  assert.equal(state.round.question,null);
+  assert.deepEqual(state.round.review,[]);
+  assert.deepEqual(weakList(state),[]);
+  assert.equal(state.answered,1);
+  assert.equal(parseDigits('999.999.999.999'),MAX);
+  assert.equal(parseDigits('1.000.000.000.000'),null);
+  for(const mode of ['number','count','mixed']){
+    state.settings.mode=mode;
+    for(let i=0;i<100;i++){
+      const q=makeQuestion(state);
+      assert.ok(q.n>=1e6 && q.n<=MAX);
+      assert.ok(q.choices.every(n=>n<=MAX));
+    }
+  }
+  state.round.question={n:MAX,choices:[MAX,1e12],attempt:null};
+  restorePracticeRange(state);
+  assert.equal(state.round.question.n,MAX);
+  assert.ok(state.round.question.choices.every(n=>n<=MAX));
 });
