@@ -1,4 +1,4 @@
-import {bands, modes, questionTypes, selectedTypes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
+import {bands, modes, questionTypes, selectedTypes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, currentStreak, isFinished, LENGTH} from './engine.mjs';
 import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
@@ -57,13 +57,13 @@ function autoplayPrompt(){
     listen(question.n);
   }
 }
-function showPage(name){
+function showPage(name,autoSpeak=true){
   stopAudio();page=name;
   for(const tab of ['play','progress']){
     $(tab+'-view').hidden=tab!==name;
     $(tab+'-tab').setAttribute('aria-selected',String(tab===name));
   }
-  if(page==='progress')renderProgress();else renderPlay();
+  if(page==='progress')renderProgress();else renderPlay(autoSpeak);
 }
 function renderPath(stages,current){
   const map=$('path-map');
@@ -94,10 +94,9 @@ function renderPath(stages,current){
 }
 function renderSidebar(){
   const r=state.round, a=r.answers, total=a.length,wins=a.filter(v=>v.ok).length;
-  let streak=0;for(const v of a)streak=v.ok?streak+1:0;
   $('round-label').textContent=r.done?'Run complete':'Customer '+Math.min(LENGTH,total+(q()?.attempt?0:1))+' of '+LENGTH;
   $('meter').value=total;$('meter').max=LENGTH;$('meter').textContent=total+' of '+LENGTH;$('meter').setAttribute('aria-valuetext',total+' answers');
-  $('score').textContent=percent(wins,total);$('streak').textContent=streak;
+  $('score').textContent=percent(wins,total);$('streak').textContent=currentStreak(a);
   $('fruit-count').textContent=wins+' / '+LENGTH;
   const basket=one('.basket-fruit');
   while(basket.childElementCount>wins)basket.lastElementChild.remove();
@@ -156,7 +155,7 @@ function renderSpeech(box,question){
     return;
   }
   const controls=el('div','speech-actions');
-  const note=el('p','speech-line',hasSpeech()?'ElevenLabs Scribe listens for your Indonesian number.':'Microphone capture is unavailable here. Open the game in your browser or type this answer.');
+  const note=el('p','speech-line',hasSpeech()?'Say the number in Indonesian. Press R to control the microphone.':'Microphone capture is unavailable here. Open the game in your browser or type this answer.');
   note.setAttribute('role','status');
   const fallback=button('Type instead','reveal',()=>changeReply('type'));
   if(hasSpeech()){
@@ -174,11 +173,11 @@ function renderSpeech(box,question){
         stopRecording();idle('Speak again');note.textContent='Recording cancelled.';return;
       }
       stopAudio();check.hidden=true;transcript='';
-      mic.dataset.active='yes';mic.textContent='Cancel microphone';note.textContent='Opening the microphone…';
+      mic.dataset.active='yes';mic.textContent='Cancel microphone';note.textContent='Opening the microphone… Press R to cancel.';
       recordAnswer({
         cancelled(){idle('Speak again');note.textContent='Recording stopped.';},
-        started(){mic.dataset.phase='listening';mic.textContent='Finish speaking';note.textContent='Listening… A match scores automatically.';},
-        partial(text){if(!scoreMatch(text))note.textContent='Hearing “'+text+'”';},
+        started(){mic.dataset.phase='listening';mic.textContent='Finish speaking';note.textContent='Listening… Pause to submit, or press R to finish.';},
+        partial(text){note.textContent='Hearing “'+text+'”';},
         finishing(){mic.dataset.phase='finishing';mic.textContent='Cancel';note.textContent='Finishing the transcript…';},
         heard(text){
           if(scoreMatch(text))return;
@@ -189,9 +188,16 @@ function renderSpeech(box,question){
       });
     });
     function idle(label){mic.dataset.active='no';delete mic.dataset.phase;mic.textContent=label;}
+    mic.id='speak-answer';
+    mic.setAttribute('aria-keyshortcuts','R');
     controls.append(mic,check);
   }
   controls.append(fallback);box.append(controls,note);
+}
+function startQuestionMic(){
+  const mic=$('speak-answer');
+  if(page==='play' && !state.round.done && !document.hidden && mic && mic.dataset.active!=='yes' &&
+    canMixSpeech() && navigator.userActivation?.hasBeenActive!==false)mic.click();
 }
 function renderFruit(question){
   const tray=el('div','count-tray');
@@ -272,7 +278,7 @@ function renderFeedback(question){
   lines.append(el('small','correction-note','Back in practice.'));
   box.classList.add('word-comparison');box.append(lines);
 }
-function renderPlay(){
+function renderPlay(autoSpeak=true){
   stopRecording();
   const r=state.round;renderSidebar();
   $('round-card').hidden=r.done;$('result').hidden=!r.done;
@@ -297,6 +303,7 @@ function renderPlay(){
   $('next-label').textContent=isFinished(state)?'See your score':'Next customer';
   $('breakdown').replaceChildren();if(attempt)breakdown(n);
   autoplayPrompt();
+  if(autoSpeak)startQuestionMic();
 }
 function begin(review=[]){
   stopAudio();state.round=newRound(review);ensureRound();save();showPage('play');focusQuestion();
@@ -359,19 +366,19 @@ function renderProgress(){
   const modePanel=el('section','ledger');modePanel.append(el('h3','','Accuracy by practice mode'));
   const byMode=skillStats(state),modeRows=el('div','skill-rows');
   function statRow(label,correct,total){
-    const row=el('div','skill-row');row.append(el('span','',label),el('small','',correct+' / '+total),el('b','',percent(correct,total)));modeRows.append(row);
+    const row=el('div','skill-row');row.append(el('span','',label),el('small','',correct+' / '+total),el('b','',percent(correct,total)));return row;
   }
-  for(const [skill,totals] of Object.entries(byMode))statRow(skillLabels[skill],totals.correct,totals.total);
+  for(const [skill,totals] of Object.entries(byMode))modeRows.append(statRow(skillLabels[skill],totals.correct,totals.total));
   const tracked=Object.values(byMode);
   const older=state.answered-tracked.reduce((sum,r)=>sum+r.total,0);
-  if(older>0)statRow('Earlier practice · mode unknown',state.correct-tracked.reduce((sum,r)=>sum+r.correct,0),older);
+  if(older>0)modeRows.append(statRow('Earlier practice · mode unknown',state.correct-tracked.reduce((sum,r)=>sum+r.correct,0),older));
   modePanel.append(modeRows);
   if(state.mixed?.total)modePanel.append(el('p','mixed-total','Mixed practice · '+state.mixed.correct+' / '+state.mixed.total+' ('+percent(state.mixed.correct,state.mixed.total)+'). Included in the exercises above.'));
   const skills=el('section','ledger');skills.append(el('h3','','Accuracy by range'));
   const rows=el('div','skill-rows');
   for(const b of bands){
-    const z=rangeStats(state,b),row=el('div','skill-row');
-    row.append(el('span','',b.name),el('small','',z.correct+' / '+z.total),el('b','',percent(z.correct,z.total)));rows.append(row);
+    const {correct,total}=rangeStats(state,b);
+    rows.append(statRow(b.name,correct,total));
   }
   skills.append(rows);
   const dict=el('section','ledger');dict.append(el('h3','','Look up a number'),el('p','','Try a price like 40.000, or any whole number below one quadrillion.'));
@@ -436,21 +443,41 @@ $('mixed-picker').addEventListener('keydown',e=>{
   }
   e.stopPropagation();
 });
-function setOption(field,value){
+function setOption(field,value,autoSpeak){
   state.settings[field]=value;
   if(!state.round.done && !q().attempt)state.round.question=makeQuestion(state,canMixSpeech());
-  save();renderPlay();
+  save();renderPlay(autoSpeak);
 }
 $('play-tab').onclick=()=>showPage('play');$('progress-tab').onclick=()=>showPage('progress');
 one('.brand').onclick=e=>{e.preventDefault();showPage('play');};
 $('sound').onclick=()=>{state.settings.sound=!state.settings.sound;stopAudio();save();renderSidebar();autoplayPrompt();};
 $('next').onclick=advance;$('reveal').onclick=()=>answer(null);
+$('range').replaceChildren();
 for(const [value,label] of [['auto','Adaptive path'],...bands.map(b=>[b.id,b.name])]){
-  if(value==='auto')$('range').replaceChildren();$('range').add(new Option(label,value));
+  $('range').add(new Option(label,value));
 }
 $('practice').replaceChildren();for(const [v,label] of Object.entries(modes))$('practice').add(new Option(label,v));
-$('range').onchange=e=>{stopAudio();setOption('range',e.target.value);};
-$('practice').onchange=e=>{stopAudio();setOption('mode',e.target.value);};
+for(const [id,field] of [['range','range'],['practice','mode']]){
+  const select=$(id);
+  let keyboardBrowsing=false,awaitingConfirmation=false;
+  function confirm(){
+    keyboardBrowsing=false;
+    if(awaitingConfirmation){awaitingConfirmation=false;startQuestionMic();}
+  }
+  select.addEventListener('pointerdown',()=>{keyboardBrowsing=false;});
+  select.addEventListener('keydown',event=>{
+    if(event.key==='Enter' || event.key==='Tab')confirm();
+    else if(event.key.startsWith('Arrow') || ['Home','End','PageDown','PageUp'].includes(event.key) ||
+      event.key.length===1)keyboardBrowsing=true;
+  });
+  select.addEventListener('blur',confirm);
+  select.addEventListener('change',()=>{
+    stopAudio();
+    awaitingConfirmation=keyboardBrowsing;
+    setOption(field,select.value,!keyboardBrowsing);
+    if(!keyboardBrowsing && !state.round.done && !q().attempt && responseKind(q())==='speak')focusQuestion();
+  });
+}
 document.addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||e.repeat||e.isComposing||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
   const k=e.key.toLowerCase();
@@ -464,6 +491,7 @@ document.addEventListener('keydown',e=>{
     }
     return;
   }
+  if(k==='r' && $('speak-answer')){e.preventDefault();$('speak-answer').click();return;}
   if(k==='l'&&!$('listen').hidden){e.preventDefault();$('listen').click();}
   const nextKey=k==='enter'||(k==='tab'&&!e.shiftKey);
   if(nextKey && q().attempt && (e.target===$('next')||!e.target.closest('button,a,summary'))){
@@ -478,5 +506,5 @@ document.addEventListener('keydown',e=>{
   }
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopAudio();else autoplayPrompt();});
-window.addEventListener('storage',e=>{if(e.key===key){stopAudio();state=restore();ensureRound();showPage(page);}});
+window.addEventListener('storage',e=>{if(e.key===key){stopAudio();state=restore();ensureRound();showPage(page,false);}});
 ensureRound();save();showPage('play');

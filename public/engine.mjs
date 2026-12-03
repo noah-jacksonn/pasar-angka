@@ -54,17 +54,41 @@ export function parseDigits(input) {
   const n=Number(s.replace(/[.,]/g,''));
   return n<=MAX ? n : null;
 }
+function cleanAnswer(input) {
+  // Keep digit grouping (40.000 or 40,000) for speech transcription.
+  return String(input??'').toLowerCase().replace(/(?<!\d)[.,]|[.,](?!\d)|[!?;:]/g,' ')
+    .replace(/[-\s]+/g,' ').trim();
+}
+const shortScales=new Map([[1e6,'sejuta'],[1e9,'semiliar'],[1e12,'setriliun']]);
+const longForms={seratus:'satu ratus',seribu:'satu ribu'};
+
+// Each group may use its own spelling. Only a whole one-million group can become "sejuta".
+function answerForms(n,input) {
+  let forms=[''];
+  const typed=' '+input+' ';
+  for(const [phrase,amount] of parts(n)){
+    const short=shortScales.get(amount);
+    const chunks=short ? [[phrase,short]] : phrase.split(' ').map(word=>[word,longForms[word]]);
+    for(const [usual,alternate] of chunks){
+      const options=alternate && typed.includes(' '+alternate+' ') ? [usual,alternate] : [usual];
+      forms=forms.flatMap(prefix=>options.map(option=>prefix?prefix+' '+option:option));
+    }
+  }
+  return forms;
+}
 export function matchesWords(input,n) {
-  const normalized=input.trim().toLowerCase().replace(/[-\s]+/g,' ');
-  const pattern=words(n).split(' ').map(w=>({
-    seratus:'(?:seratus|satu ratus)',seribu:'(?:seribu|satu ribu)'
-  })[w]??w).join(' ').replace(/\bsatu (juta|miliar|triliun)\b/g,'(?:satu $1|se$1)');
-  return new RegExp('^'+pattern+'$').test(normalized);
+  const entered=cleanAnswer(input);
+  return answerForms(n,entered).includes(entered);
 }
 export function fresh() {
   return {version:1,records:{},answered:0,correct:0,runs:0,best:0,settings:{range:'auto',mode:'word',sound:true},round:null};
 }
 export const newRound = (review = []) => ({answers:[],question:null,review:[...review],done:false});
+export function currentStreak(answers) {
+  let streak=0;
+  for(const answer of answers)streak=answer.ok?streak+1:0;
+  return streak;
+}
 export const replyLabels={pick:'Choose',type:'Type',speak:'Speak'};
 export const skillLabels={
   word:modes.word,number:modes.number,listen:modes.listen,type:modes.type,speak:modes.speak,
@@ -122,8 +146,9 @@ function alternatives(n,b) {
   const unit=10**Math.max(0,Math.floor(Math.log10(n||1))-1);
   const swaps=Number(String(n).split('').reverse().join(''));
   const pool = [n+1,n-1,n+unit,n-unit,n+10*unit,n-10*unit,n+2*unit,n-2*unit,swaps];
-  if(n>=11&&n<20) pool.push((n-10)*10);
-  for(const v of shuffled(pool.filter(v=>v>=b.low&&v<=b.high))) {choices.add(v);if(choices.size===4)break;}
+  const nearby=pool.filter(v=>v>=b.low&&v<=b.high);
+  if(n>=12 && n<20)nearby.push((n-10)*10);
+  for(const v of shuffled(nearby)) {choices.add(v);if(choices.size===4)break;}
   while(choices.size<4) choices.add(generate(b));
   return shuffled(choices);
 }
@@ -182,12 +207,13 @@ export function makeQuestion(s,speech=true) {
       (s.records[a]?.total??0)-(s.records[b]?.total??0));
     n=s.answered===0&&b.id==='units'?4:choices[0]??sample(b);
   }
-  return {n,mode,reply:mode==='count'?reply:undefined,mixed:s.settings.mode==='mixed',
+  return {n,mode,reply:mode==='count'?reply:undefined,reviewSkill:target?.skill,
+    mixed:!r.review.length && s.settings.mode==='mixed',
     choices:alternatives(n,bandOf(n)),attempt:null};
 }
 function speechWords(input){
   // A recognizer may transcribe the same utterance as “40 ribu” or “40.000”.
-  const transcript=String(input??'').trim().replace(/[.!?,]+$/,'');
+  const transcript=cleanAnswer(input);
   return transcript.split(/\s+/).map(token=>{
     const value=parseDigits(token);
     return value===null?token:words(value);
@@ -201,16 +227,16 @@ export function compareAnswer(question){
   const {response}=question.attempt;
   const kind=responseKind(question);
   const phrase=kind==='pick'?words(response):kind==='speak'?speechWords(response):String(response);
-  const entered=phrase.toLowerCase().trim().split(/[-\s]+/).filter(Boolean);
-  let target=words(question.n);
-  // Keep equivalent forms in the learner's wording when another part was wrong.
-  const input=entered.join(' ');
-  for(const [short,long] of [['seratus','satu ratus'],['seribu','satu ribu'],
-    ['sejuta','satu juta'],['semiliar','satu miliar'],['setriliun','satu triliun']]){
-    if(input.split(' ').includes(short))target=target.replace(long,short);
-    else if((' '+input+' ').includes(' '+long+' '))target=target.replace(short,long);
+  const input=cleanAnswer(phrase);
+  const entered=input.split(' ').filter(Boolean);
+  let best;
+  for(const form of answerForms(question.n,input)){
+    const candidate=alignWords(entered,form.split(' '));
+    if(!best || candidate.edits<best.edits)best=candidate;
   }
-  const expected=target.split(' ');
+  return {actual:best.actual,correct:best.correct};
+}
+function alignWords(entered,expected) {
   const lengths=Array.from({length:entered.length+1},()=>new Uint16Array(expected.length+1));
   for(let i=entered.length-1;i>=0;i--){
     for(let j=expected.length-1;j>=0;j--){
@@ -224,7 +250,7 @@ export function compareAnswer(question){
     else if(lengths[i+1][j]>=lengths[i][j+1])i++;
     else j++;
   }
-  return {actual,correct};
+  return {actual,correct,edits:entered.length+expected.length-2*lengths[0][0]};
 }
 export function grade(s,response) {
   const r=s.round,q=r.question;
@@ -242,10 +268,14 @@ export function grade(s,response) {
   const bySkill=rec.skills[skill]??={total:0,correct:0,debt:0,last:0};
   bySkill.total++;bySkill.correct+=Number(ok);bySkill.last=s.answered;
   bySkill.debt=ok?Math.max(0,bySkill.debt-1):2;
-  if(q.mixed){s.mixed??={total:0,correct:0};s.mixed.total++;s.mixed.correct+=Number(ok);}
+  // A review fallback clears the requested item, but accuracy stays with the exercise actually answered.
+  if(ok && q.reviewSkill && q.reviewSkill!=='legacy' && q.reviewSkill!==skill){
+    const reviewed=rec.skills[q.reviewSkill];
+    if(reviewed)reviewed.debt=Math.max(0,reviewed.debt-1);
+  }
+  if(q.mixed && !r.review.length){s.mixed??={total:0,correct:0};s.mixed.total++;s.mixed.correct+=Number(ok);}
   q.attempt={ok,response};r.answers.push({n:q.n,ok,mode:q.mode,assignedMode:q.assignedMode});
-  let streak=0;for(const a of r.answers) streak=a.ok?streak+1:0;
-  s.best=Math.max(s.best,streak);
+  s.best=Math.max(s.best,currentStreak(r.answers));
   if(isFinished(s))s.runs++;
   return true;
 }

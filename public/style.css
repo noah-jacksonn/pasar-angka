@@ -219,6 +219,7 @@ kbd {
 /* ---------- Handheld console ---------- */
 
 .console {
+  min-width: 0;
   position: relative;
   background: var(--ink);
   border-radius: 26px 26px 40px 26px;
@@ -1067,3 +1068,32 @@ kbd {
 .mix-help[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
 .mix-example { grid-column: 1 / -1; padding: 0 4px 10px 27px; color: var(--ink-soft); line-height: 1.4; }
 .mix-hint { margin: 0; padding: 4px 12px 10px; font-size: .86rem; color: var(--ink-soft); }
+
+
+/* On wide screens the controls move below the console when the learner needs more room. */
+#game-resize { display: none; }
+:is(:fullscreen, .expanded-view) :is(.app, .topbar-inner) { max-width: none; }
+.expanded-view .app { padding-inline: 12px; }
+.expanded-view .console { flex-basis: 100%; }
+.expanded-view #game-resize { display: none; }
+@media (min-width: 1001px) {
+  .play-layout { display: flex; flex-wrap: wrap; }
+  .console { flex: 0 0 var(--game-width, calc(100% - 344px)); }
+  .run { flex: 1 0 248px; min-width: 0; }
+  #game-resize {
+    position: absolute; display: grid; place-items: center;
+    top: 0; bottom: 0; right: -25px; width: 24px;
+    cursor: col-resize; touch-action: none; user-select: none;
+  }
+  #game-resize::after {
+    content: ""; width: 7px; height: 48px; border-radius: 6px;
+    background: repeating-linear-gradient(to bottom, var(--ink-soft) 0 3px, transparent 3px 7px);
+    opacity: .65;
+  }
+  #game-resize:hover::after, #game-resize:focus-visible::after { opacity: 1; }
+}
+@media (max-width: 420px) {
+  .topnav { gap: 6px; }
+  .tab { padding-inline: 10px; }
+  .sound { padding-inline: 9px; }
+}

@@ -12,6 +12,7 @@
   <script defer src="vendor/confetti.js"></script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <script type="module" src="app.js"></script>
+  <script type="module" src="display.mjs"></script>
 </head>
 <body>
   <!-- Reusable pixel sprites -->
@@ -77,6 +78,9 @@
           <svg aria-hidden="true" viewBox="0 0 10 9"><use href="#px-speaker"/></svg>
           <span class="sound-label">On</span>
         </button>
+        <button id="fullscreen" class="sound" type="button" aria-label="Enter fullscreen" title="Enter fullscreen">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/></svg>
+        </button>
       </nav>
     </div>
     <div class="awning" aria-hidden="true"></div>
@@ -85,11 +89,14 @@
   <main class="app">
     <p class="notice" id="save-note" role="status" hidden>Progress is available for this visit. Enable browser storage to keep it.</p>
     <p class="notice" id="audio-note" role="status" hidden>Audio could not play. Check your audio connection and try Listen again.</p>
+    <p class="notice" id="fullscreen-note" role="status" hidden>Expanded to this window. <a href="./" target="_blank" rel="noopener">Open in a new tab</a> for browser fullscreen.</p>
     <!-- PLAY -->
     <section id="play-view" class="view play-view" role="tabpanel" aria-labelledby="play-tab">
       <div class="play-layout">
 
-        <div class="console">
+        <div id="game-console" class="console">
+          <div id="game-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="game-console"
+            aria-label="Game width" aria-valuemin="50" aria-valuemax="100" title="Drag to resize the game, or use the left and right arrow keys"></div>
           <div class="console-top" aria-hidden="true">
             <span class="led on"></span><span class="led"></span>
             <span class="console-label">Ubud fruit market</span>
@@ -212,6 +219,7 @@
               <div><dt><kbd>Enter</kbd></dt><dd>Submit typed answer</dd></div>
               <div><dt><kbd>Enter</kbd> or <kbd>Tab</kbd></dt><dd>Next customer after grading</dd></div>
               <div><dt><kbd>Q</kbd> / <kbd>W</kbd> / <kbd>F</kbd></dt><dd>After a run: play again, practice misses, or see progress</dd></div>
+              <div><dt><kbd>R</kbd></dt><dd>Start, finish, or cancel the microphone</dd></div>
               <div><dt><kbd>L</kbd></dt><dd>Listen</dd></div>
               <div><dt><kbd>M</kbd></dt><dd>Sound on or off</dd></div>
               <div><dt><kbd>G</kbd></dt><dd>Open Progress</dd></div>
