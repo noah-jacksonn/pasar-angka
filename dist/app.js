@@ -1,4 +1,5 @@
-import {bands, modes, words, fmt, parts, parseDigits, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
+import {bands, modes, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, LENGTH} from './engine.mjs';
+import {canMixSpeech,hasSpeech,recordAnswer,stopRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
 const $=id=>document.getElementById(id);
@@ -10,6 +11,7 @@ function restore() {
     const s=JSON.parse(localStorage.getItem(key));
     if(s?.version===1 && s.records && s.settings && Number.isInteger(s.answered)){
       if(['millions','billions','trillions'].includes(s.settings.range))s.settings.range='big';
+      if(s.round?.review)s.round.review=s.round.review.map(t=>typeof t==='number'?{n:t,skill:'legacy'}:t);
       return s;
     }
   } catch {}
@@ -23,7 +25,7 @@ function save(){
 }
 function ensureRound(){
   state.round??=newRound();
-  if(!state.round.question)state.round.question=makeQuestion(state);
+  if(!state.round.question)state.round.question=makeQuestion(state,canMixSpeech());
 }
 function el(tag,cls,txt){
   const node=document.createElement(tag);
@@ -39,7 +41,7 @@ function fruit(index) {
   return '<svg viewBox="'+(type==='mango'?'0 0 11 13':'0 0 10 6')+'" aria-hidden="true"><use href="#px-'+type+'"/></svg>';
 }
 function stopAudio(){
-  silence();$('listen').classList.remove('playing');$('audio-unlock').hidden=true;
+  stopRecording();silence();$('listen').classList.remove('playing');$('audio-unlock').hidden=true;
 }
 function listen(n,control=$('listen')){
   stopAudio();control.classList.add('playing');
@@ -103,14 +105,16 @@ function renderSidebar(){
   renderPath(stages,current);
   $('range').value=state.settings.range;$('practice').value=state.settings.mode;
   $('range').disabled=r.review.length>0&&!r.done;
+  $('practice').disabled=$('range').disabled;
   if(r.review.length&&!r.done){
-    $('range-note').textContent='Review run · Two correct recalls clear a missed number.';
+    $('range-note').textContent='Reviewing · '+modes[q().mode];
   }else if(state.settings.range==='auto'){
     $('range-note').textContent=current?'Adaptive path · '+current.band.name:'Mixed practice';
   }else{
     const selected=bands.find(b=>b.id===state.settings.range)??bands[0];
     $('range-note').textContent='Practicing '+selected.name.toLowerCase()+'.';
   }
+  if(state.settings.mode==='mixed'&&!r.done&&!r.review.length)$('range-note').textContent+=' · '+modes[q().mode];
   $('sound').setAttribute('aria-pressed',String(state.settings.sound));
   $('sound').setAttribute('aria-label','Game sounds '+(state.settings.sound?'on':'off'));
   one('.sound-label').textContent=state.settings.sound?'On':'Off';
@@ -137,9 +141,70 @@ function breakdown(n){
   }
   if(chunks.length>1){box.append(el('span','op','='),el('strong','part total',fmt(n)));}
 }
+function changeReply(kind){
+  stopAudio();
+  if(q().mode==='count'){q().reply=kind;state.settings.countReply=kind;}
+  else {q().assignedMode??=q().mode;q().mode='type';}
+  save();renderPlay();focusQuestion();
+}
+function renderSpeech(box,question){
+  if(question.attempt){
+    if(question.attempt.response!=null)box.append(el('p','speech-line','You said “'+question.attempt.response+'”'));
+    return;
+  }
+  const controls=el('div','speech-actions');
+  const note=el('p','speech-line',hasSpeech()?'Speak in Indonesian. Your browser may send audio to its speech service.':'This browser has no speech recognition. You can type this answer.');
+  note.setAttribute('role','status');
+  const fallback=button('Type instead','reveal',()=>changeReply('type'));
+  if(hasSpeech()){
+    let transcript='';
+    const check=button('Check what I said','primary',()=>answer(transcript));
+    check.hidden=true;
+    const mic=button('Speak answer','secondary',()=>{
+      if(mic.dataset.active==='yes'){
+        stopRecording();idle('Speak again');note.textContent='Recording cancelled.';return;
+      }
+      stopAudio();check.hidden=true;transcript='';
+      mic.dataset.active='yes';mic.textContent='Cancel microphone';note.textContent='Opening the microphone…';
+      recordAnswer({
+        cancelled(){idle('Speak again');note.textContent='Recording stopped.';},
+        started(){note.textContent='Listening for your Indonesian answer…';},
+        heard(text){transcript=text;idle('Record again');note.textContent='Heard “'+text+'”';check.hidden=false;check.focus();},
+        failed(message){idle('Try microphone again');note.textContent=message;}
+      });
+    });
+    function idle(label){mic.dataset.active='no';mic.textContent=label;}
+    controls.append(mic,check);
+  }
+  controls.append(fallback);box.append(controls,note);
+}
+function renderFruit(question){
+  const tray=el('div','count-tray');
+  const unit=fruitUnit(question.n),quantity=question.n/unit;
+  tray.setAttribute('role','img');
+  tray.setAttribute('aria-label',quantity+' mangoes in the crate'+(unit>1?', each worth '+fmt(unit):''));
+  if(!quantity)tray.append(el('span','empty-crate','Empty crate'));
+  for(let i=0;i<quantity;i++){
+    const mango=el('span','count-mango');mango.innerHTML=fruit(0);tray.append(mango);
+  }
+  return tray;
+}
 function renderAnswers(question){
   const {n,mode,attempt,choices}=question,box=$('answer-area');box.replaceChildren();
-  if(mode==='type'){
+  const kind=responseKind(question);
+  if(mode==='count'){
+    box.append(renderFruit(question));
+    if(!attempt){
+      const options=el('div','reply-options');options.setAttribute('role','group');options.setAttribute('aria-label','How to answer');
+      for(const [key,label] of Object.entries(replyLabels)){
+        const choice=button(label,'reply-option',()=>changeReply(key));
+        choice.setAttribute('aria-pressed',String(kind===key));options.append(choice);
+      }
+      box.append(options);
+    }
+  }
+  if(kind==='speak'){renderSpeech(box,question);return;}
+  if(kind==='type'){
     const f=el('form','entry-form'+(attempt?(attempt.ok?' correct':' wrong'):''));
     const input=el('input');input.id='typed';input.lang='id';input.autocomplete='off';input.spellcheck=false;
     input.maxLength=300;input.placeholder='Indonesian number words';input.setAttribute('aria-label','Answer in Indonesian');
@@ -148,12 +213,13 @@ function renderAnswers(question){
     f.onsubmit=e=>{e.preventDefault();if(input.value.trim())answer(input.value.trim());else input.focus();};
     f.append(input,submit);box.append(f);return;
   }
-  const grid=el('div','answers'+(mode==='number'?' words':''));grid.setAttribute('role','group');grid.setAttribute('aria-label','Answer choices');
+  const wordChoices=mode==='number'||mode==='count';
+  const grid=el('div','answers'+(wordChoices?' words':''));grid.setAttribute('role','group');grid.setAttribute('aria-label','Answer choices');
   choices.forEach((v,i)=>{
     const b=button('', 'answer',()=>answer(v));
-    const label=mode==='number'?words(v):fmt(v);
+    const label=wordChoices?words(v):fmt(v);
     const text=el('span','choice-text',label);
-    if(mode==='number')text.lang='id';
+    if(wordChoices)text.lang='id';
     b.setAttribute('aria-keyshortcuts',answerKeys[i].toUpperCase());
     const k=el('span','key',answerKeys[i].toUpperCase());k.setAttribute('aria-hidden','true');b.append(k,text);
     if(attempt){
@@ -165,6 +231,7 @@ function renderAnswers(question){
   });box.append(grid);
 }
 function renderPlay(){
+  stopRecording();
   const r=state.round;renderSidebar();
   $('round-card').hidden=r.done;$('result').hidden=!r.done;
   if(r.done){renderResult();return;}
@@ -172,12 +239,13 @@ function renderPlay(){
   const copy={
     word:['Which number is this?',words(n)],number:['How do you say this?',amount],
     listen:['Which number did you hear?',attempt?words(n):'Listen to the vendor'],
-    type:['How do you write this?',amount]
+    type:['How do you write this?',amount],speak:['Say this number in Indonesian',amount],
+    count:['Answer in Indonesian',fruitUnit(n)>1?'Each mango = '+fmt(fruitUnit(n)):'How many mangoes?']
   }[mode];
-  $('question-label').textContent=copy[0];
+  $('question-label').textContent=mode==='count'&&fruitUnit(n)>1?'What is the total in Indonesian?':copy[0];
   $('prompt').textContent=copy[1];$('prompt').lang=mode==='word'||(mode==='listen'&&attempt)?'id':'en';
   $('prompt').classList.toggle('long',copy[1].length>24);
-  $('listen').hidden=(mode==='number'||mode==='type')&&!attempt;
+  $('listen').hidden=!['word','listen'].includes(mode)&&!attempt;
   $('listen').onclick=()=>listen(n);
   $('listen').setAttribute('aria-label','Hear the Indonesian pronunciation');
   one('.ticket-stub b').textContent=String(r.answers.length+(attempt?0:1)).padStart(2,'0');
@@ -206,7 +274,7 @@ function advance(){
     state.round.done=true;save();renderPlay();$('result-title').focus({preventScroll:true});
     if(state.round.answers.some(a=>a.ok))burst();
   } else {
-    state.round.question=makeQuestion(state);save();renderPlay();focusQuestion();
+    state.round.question=makeQuestion(state,canMixSpeech());save();renderPlay();focusQuestion();
   }
 }
 function renderResult(){
@@ -231,11 +299,26 @@ function renderProgress(){
   view.append(stats);
   const weak=weakList(state),section=el('section','ledger');section.append(el('h3','','Missed numbers'));
   if(weak.length){
-    section.append(el('p','','Get a number right twice after a miss to clear it.'));
+    section.append(el('p','','Get a missed number right twice in the same exercise to clear it.'));
     const list=el('ul','weak-list');
-    for(const n of weak){const li=el('li');li.append(el('b','',fmt(n)),el('span','',words(n)),el('small','',state.records[n].debt+' to clear'));list.append(li);}
+    for(const {n,skill,debt} of weak){
+      const li=el('li');
+      li.append(el('b','',fmt(n)),el('span','',words(n)),el('small','',(skillLabels[skill]??'Earlier practice')+' · '+debt+' to clear'));
+      list.append(li);
+    }
     section.append(list,button('Practice missed numbers','primary',()=>begin(weak)));
   }else section.append(el('p','',state.answered?'Your review basket is clear.':'Numbers you miss will show up here for extra practice.'));
+  const modePanel=el('section','ledger');modePanel.append(el('h3','','Accuracy by practice mode'));
+  const byMode=skillStats(state),modeRows=el('div','skill-rows');
+  function statRow(label,correct,total){
+    const row=el('div','skill-row');row.append(el('span','',label),el('small','',correct+' / '+total),el('b','',percent(correct,total)));modeRows.append(row);
+  }
+  for(const [skill,totals] of Object.entries(byMode))statRow(skillLabels[skill],totals.correct,totals.total);
+  const tracked=Object.values(byMode);
+  const older=state.answered-tracked.reduce((sum,r)=>sum+r.total,0);
+  if(older>0)statRow('Earlier practice · mode unknown',state.correct-tracked.reduce((sum,r)=>sum+r.correct,0),older);
+  modePanel.append(modeRows);
+  if(state.mixed?.total)modePanel.append(el('p','mixed-total','Mixed practice · '+state.mixed.correct+' / '+state.mixed.total+' ('+percent(state.mixed.correct,state.mixed.total)+'). Included in the exercises above.'));
   const skills=el('section','ledger');skills.append(el('h3','','Accuracy by range'));
   const rows=el('div','skill-rows');
   for(const b of bands){
@@ -249,11 +332,11 @@ function renderProgress(){
   const out=el('p','lookup-result');out.setAttribute('aria-live','polite');
   f.onsubmit=e=>{e.preventDefault();stopAudio();const n=parseDigits(input.value);out.replaceChildren();if(n===null){out.textContent='Enter a whole number from 0 to 999.999.999.999.999.';return;}
     const name=el('strong','',words(n));name.lang='id';const b=button('Listen','secondary',()=>listen(n,b));out.append(name,b);};
-  dict.append(f,out);view.append(section,skills,dict);
+  dict.append(f,out);view.append(modePanel,section,skills,dict);
 }
 function setOption(field,value){
   state.settings[field]=value;
-  if(!state.round.done && !q().attempt)state.round.question=makeQuestion(state);
+  if(!state.round.done && !q().attempt)state.round.question=makeQuestion(state,canMixSpeech());
   save();renderPlay();
 }
 $('play-tab').onclick=()=>showPage('play');$('progress-tab').onclick=()=>showPage('progress');
@@ -280,7 +363,7 @@ document.addEventListener('keydown',e=>{
     return;
   }
   const choiceIndex=answerKeys.indexOf(k);
-  if(choiceIndex>=0 && q().mode!=='type' && !q().attempt){
+  if(choiceIndex>=0 && responseKind(q())==='pick' && !q().attempt){
     e.preventDefault();
     answer(q().choices[choiceIndex]);
   }

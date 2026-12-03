@@ -10,7 +10,7 @@ export const bands = [
   {id:'prices', label:'Rupiah', name:'Rupiah prices', low:1000, high:999999},
   {id:'big', label:'Big numbers', name:'Big numbers · millions and up', low:1e6, high:MAX}
 ];
-export const modes = {word:'Read the words',number:'Choose the words',listen:'Listen and pick',type:'Write in Indonesian'};
+export const modes = {word:'Read the words',number:'Choose the words',listen:'Listen and pick',type:'Write in Indonesian',speak:'Say it aloud',count:'Count the fruit',mixed:'Mixed practice'};
 export const fmt = n => n.toLocaleString('id-ID');
 export const percent = (a,b) => b ? Math.round(a/b*100)+'%' : '–';
 export const bandOf = n => bands.find(b => n>=b.low && n<=b.high);
@@ -59,8 +59,30 @@ export function fresh() {
   return {version:1,records:{},answered:0,correct:0,runs:0,best:0,settings:{range:'auto',mode:'word',sound:true},round:null};
 }
 export const newRound = (review = []) => ({answers:[],question:null,review:[...review],done:false});
-export const weakList = s => Object.entries(s.records).filter(([,r])=>r.debt>0)
-  .sort((a,b)=>b[1].debt-a[1].debt || a[1].last-b[1].last).map(([n])=>Number(n));
+export const replyLabels={pick:'Choose',type:'Type',speak:'Speak'};
+export const skillLabels={
+  word:modes.word,number:modes.number,listen:modes.listen,type:modes.type,speak:modes.speak,
+  'count-pick':'Count · choose','count-type':'Count · type','count-speak':'Count · speak'
+};
+export const skillOf=q=>q.mode==='count'?'count-'+(q.reply??'pick'):q.mode;
+export const responseKind=q=>q.mode==='count'?(q.reply??'pick'):q.mode==='type'||q.mode==='speak'?q.mode:'pick';
+const entry=(s,n,skill)=>skill==='legacy'?s.records[n]:s.records[n]?.skills?.[skill];
+export function weakList(s){
+  const items=[];
+  for(const [num,record] of Object.entries(s.records)){
+    for(const [skill,r] of [['legacy',record],...Object.entries(record.skills??{})]){
+      if(r.debt>0)items.push({n:Number(num),skill,debt:r.debt,last:r.last});
+    }
+  }
+  return items.sort((a,b)=>b.debt-a.debt||a.last-b.last);
+}
+export function skillStats(s){
+  const totals=Object.fromEntries(Object.keys(skillLabels).map(key=>[key,{total:0,correct:0}]));
+  for(const rec of Object.values(s.records))for(const [skill,r] of Object.entries(rec.skills??{})){
+    totals[skill].total+=r.total;totals[skill].correct+=r.correct;
+  }
+  return totals;
+}
 export function rangeStats(s,band) {
   let correct=0,total=0,seen=0;
   for(const [num,r] of Object.entries(s.records)) if(+num>=band.low && +num<=band.high) {
@@ -99,40 +121,87 @@ function alternatives(n,b) {
   while(choices.size<4) choices.add(generate(b));
   return shuffled(choices);
 }
-export function makeQuestion(s) {
+// For larger ranges each illustrated fruit represents one labeled bundle.
+export function fruitUnit(n){
+  let unit=1;
+  while(n/unit>19 && n%(unit*10)===0)unit*=10;
+  return n/unit<=19?unit:null;
+}
+function countNumber(b){
+  if(b.high<=19)return generate(b);
+  const units={tens:[10],hundreds:[100],prices:[1000,10000],big:[1e6,1e9,1e12]};
+  const unit=pick(units[b.id]);
+  return rand(Math.max(1,Math.ceil(b.low/unit)),Math.min(19,Math.floor(b.high/unit)))*unit;
+}
+function nextMode(s,speech){
+  if(s.settings.mode!=='mixed')return s.settings.mode;
+  const candidates=Object.keys(modes).filter(m=>m!=='mixed' && (m!=='speak'||speech));
+  const counts=Object.fromEntries(candidates.map(m=>[m,0]));
+  for(const a of s.round.answers){const selected=a.assignedMode??a.mode;if(selected in counts)counts[selected]++;}
+  const least=Math.min(...Object.values(counts));
+  const eligible=candidates.filter(m=>counts[m]===least);
+  const last=s.round.answers.at(-1);
+  const other=eligible.filter(m=>m!==(last?.assignedMode??last?.mode));
+  return pick(other.length?other:eligible);
+}
+export function makeQuestion(s,speech=true) {
   const r=s.round;
+  let mode=nextMode(s,speech);
+  let reply=s.settings.countReply??'pick';
+  if(mode==='count' && !speech && reply==='speak' && s.settings.mode==='mixed')reply='pick';
   const recent=r.answers.slice(-2).map(a=>a.n);
-  const remaining = r.review.filter(n=>s.records[n]?.debt>0);
-  const review = remaining.filter(n=>!recent.includes(n));
-  const weak=weakList(s).filter(n=>!recent.includes(n) && (s.settings.range==='auto'||bandOf(n).id===s.settings.range));
-  const due=weak.filter(n=>s.answered-s.records[n].last>=2);
-  const b=currentBand(s);
+  const remaining=r.review.filter(t=>entry(s,t.n,t.skill)?.debt>0);
+  const target=pick(remaining.filter(t=>!recent.includes(t.n)));
+  const skill=skillOf({mode,reply});
+  const due=weakList(s).filter(t=>
+    !recent.includes(t.n) && s.answered-t.last>=2 &&
+    (t.skill===skill||t.skill==='legacy') && (mode!=='count'||fruitUnit(t.n)!==null) &&
+    (s.settings.range==='auto'||bandOf(t.n).id===s.settings.range));
   let n;
-  if(review.length) n=pick(review);
-  else if(remaining.length) {
-    const target=pick(remaining);
-    const nearby=alternatives(target,bandOf(target)).filter(v=>v!==target && !recent.includes(v));
-    n=nearby[0]??target;
+  if(target){
+    n=target.n;
+    if(target.skill!=='legacy')[mode,reply]=target.skill.split('-');
+    if(mode==='count' && fruitUnit(n)===null)mode='number';
+  }else if(!remaining.length && due.length && (r.answers.length%3===0||Math.random()<.35)){
+    n=due[0].n;
+  }else{
+    const b=remaining.length?bandOf(remaining[0].n):currentBand(s);
+    const sample=mode==='count'?countNumber:generate;
+    const choices=Array.from({length:24},()=>sample(b)).filter(v=>!recent.includes(v));
+    choices.sort((a,b)=>(entry(s,a,skill)?.total??0)-(entry(s,b,skill)?.total??0) ||
+      (s.records[a]?.total??0)-(s.records[b]?.total??0));
+    n=s.answered===0&&b.id==='units'?4:choices[0]??sample(b);
   }
-  else if(due.length && (r.answers.length%3===0 || Math.random()<0.35)) n=due[0];
-  else if(s.answered===0 && b.id==='units') n=4;
-  else {
-    const samples=Array.from({length:24},()=>generate(b)).filter(v=>!recent.includes(v));
-    samples.sort((a,b)=>(s.records[a]?.total??0)-(s.records[b]?.total??0));
-    n=samples[0]??generate(b);
-  }
-  return {n,mode:s.settings.mode,choices:alternatives(n,bandOf(n)),attempt:null};
+  return {n,mode,reply:mode==='count'?reply:undefined,mixed:s.settings.mode==='mixed',
+    choices:alternatives(n,bandOf(n)),attempt:null};
+}
+export function matchesSpeech(input,n){
+  // A recognizer may transcribe the same utterance as “40 ribu” or “40.000”.
+  const transcript=String(input??'').trim().replace(/[.!?,]+$/,'');
+  const expanded=transcript.split(/\s+/).map(token=>{
+    const value=parseDigits(token);
+    return value===null?token:words(value);
+  }).join(' ');
+  return matchesWords(expanded,n);
 }
 export function grade(s,response) {
   const r=s.round,q=r.question;
   if(!q||q.attempt||r.done)return false;
-  const ok=q.mode==='type'?matchesWords(String(response),q.n):response===q.n;
+  const kind=responseKind(q);
+  const ok=kind==='speak'?matchesSpeech(response,q.n):
+    kind==='type'?matchesWords(String(response),q.n):response===q.n;
   s.answered++; if(ok)s.correct++;
-  const rec=s.records[q.n]??{total:0,correct:0,debt:0,last:0};
+  const skill=skillOf(q);
+  const rec=s.records[q.n]??={total:0,correct:0,debt:0,last:0};
   rec.total++;rec.correct+=Number(ok);rec.last=s.answered;
-  rec.debt=ok?Math.max(0,rec.debt-1):2;
-  s.records[q.n]=rec;
-  q.attempt={ok,response};r.answers.push({n:q.n,ok});
+  // Unattributed misses from older saves can still be cleared.
+  if(ok)rec.debt=Math.max(0,rec.debt-1);
+  rec.skills??={};
+  const bySkill=rec.skills[skill]??={total:0,correct:0,debt:0,last:0};
+  bySkill.total++;bySkill.correct+=Number(ok);bySkill.last=s.answered;
+  bySkill.debt=ok?Math.max(0,bySkill.debt-1):2;
+  if(q.mixed){s.mixed??={total:0,correct:0};s.mixed.total++;s.mixed.correct+=Number(ok);}
+  q.attempt={ok,response};r.answers.push({n:q.n,ok,mode:q.mode,assignedMode:q.assignedMode});
   let streak=0;for(const a of r.answers) streak=a.ok?streak+1:0;
   s.best=Math.max(s.best,streak);
   if(isFinished(s))s.runs++;
@@ -141,5 +210,5 @@ export function grade(s,response) {
 
 export function isFinished(s) {
   const r=s.round;
-  return r.answers.length>=LENGTH || (r.review.length>0 && r.review.every(n=>!s.records[n]?.debt));
+  return r.answers.length>=LENGTH || (r.review.length>0 && r.review.every(t=>!entry(s,t.n,t.skill)?.debt));
 }
