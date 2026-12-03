@@ -295,19 +295,13 @@ kbd {
   border-radius: 6px;
   box-shadow: 0 3px 0 var(--ink);
 }
-.hud-coin { background: var(--paper); color: var(--ink); }
-.hud-coin i {
-  width: 10px; height: 10px; border-radius: 50%;
-  background: var(--mango); border: 2px solid var(--mango-deep);
-}
-
 /* ---------- Ticket prompt ---------- */
 
 .ticket {
   --notch: 11px;
   position: relative; z-index: 2;
   width: min(92%, 660px);
-  margin: -78px auto 0;
+  margin: -18px auto 0;
   display: grid;
   grid-template-columns: auto 1fr;
   background: var(--paper);
@@ -572,6 +566,7 @@ kbd {
 .result h2 { font-size: clamp(34px, 5vw, 54px); font-weight: 900; }
 .result-score { font-size: 18px; font-weight: 700; color: var(--ink-soft); }
 .result-score b { font: 900 1.6em/1 var(--display); color: var(--ink); }
+.result-actions kbd { margin-inline-end: .45em; }
 .result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 10px; }
 
 /* ---------- Sidebar: Market run ---------- */
@@ -631,25 +626,35 @@ kbd {
 #streak.bump, #score.bump { animation: pop .35s var(--ease); }
 
 /* basket */
-.basket { position: relative; height: 92px; display: grid; justify-items: center; align-content: end; }
-.basket-fruit {
-  position: relative; z-index: 1;
-  display: flex; align-items: flex-end; justify-content: center; gap: 2px;
-  margin-bottom: -16px;
+/* The round's rewards sit in the foreground of the market scene. */
+.basket {
+  position: absolute; inset: auto 0 32px; margin-inline: auto;
+  width: min(84%, 510px); filter: drop-shadow(0 4px 2px #132c2977);
 }
-.basket-fruit svg { width: 30px; height: auto; image-rendering: pixelated; animation: bob 3s ease-in-out infinite; }
-.basket-fruit svg:nth-child(2n) { animation-delay: -.8s; width: 34px; }
-.basket-fruit svg:nth-child(3n) { animation-delay: -1.6s; }
-.basket-fruit svg.miss { opacity: .25; filter: grayscale(1); }
+.basket-fruit {
+  display: flex; align-items: flex-end; justify-content: center;
+  width: 96%; margin: 0 auto -8px;
+}
+.basket-fruit svg {
+  width: 10%; max-width: 46px; height: auto; image-rendering: pixelated;
+}
+.basket-fruit svg:last-child { animation: harvest-in .32s ease-out; }
+@keyframes harvest-in {
+  from { opacity: 0; transform: translateY(-14px) rotate(-8deg); }
+}
 .basket-body {
-  position: relative; z-index: 2;
-  width: 190px; height: 48px;
+  position: relative; display: grid; place-items: center;
+  min-height: clamp(38px, 4.6vw, 55px);
   border: 3px solid var(--ink);
   border-radius: 6px 6px 22px 22px;
   background:
     repeating-linear-gradient(90deg, transparent 0 12px, rgba(18, 62, 64, .22) 12px 15px),
     repeating-linear-gradient(0deg, #c98a45 0 9px, #a86c30 9px 12px);
   box-shadow: 0 4px 0 var(--ink);
+}
+#fruit-count {
+  font: 800 1rem/1 var(--display); color: var(--ink); background: var(--paper);
+  border: 2px solid var(--ink); border-radius: 5px; padding: 3px 9px;
 }
 .basket-body::before {
   content: ""; position: absolute; left: -8px; right: -8px; top: -9px; height: 9px;
@@ -775,8 +780,7 @@ kbd {
     align-items: start;
   }
   .run-head, .meter, .shortcuts { grid-column: 1 / -1; }
-  .controls { grid-column: 1 / -1; }
-  .basket { height: auto; }
+  .controls, .run-stats { grid-column: 1 / -1; }
 }
 
 @media (max-width: 640px) {
@@ -794,7 +798,7 @@ kbd {
   .console-top { padding-bottom: 8px; }
   .scene { aspect-ratio: 16 / 9; }
   .scene-hud { inset: 8px 8px auto; }
-  .ticket { width: calc(100% - 24px); margin-top: -34px; transform: none; }
+  .ticket { width: calc(100% - 24px); margin-top: -14px; transform: none; }
   .ticket-stub { padding: 10px 10px 10px 16px; }
   .ticket-stub b { font-size: 20px; }
   .ticket-body { padding: 12px 14px 14px; }
@@ -827,8 +831,6 @@ kbd {
 .skill-row:last-child {border:0}
 .result-emblem svg {width:64px;height:72px}
 .result {min-height:400px;align-content:center}
-.basket-fruit {max-width:100%;gap:0}
-.basket-fruit svg,.basket-fruit svg:nth-child(2n) {width:16px;height:21px;animation:none}
 .prompt.long {font-size:clamp(1.4rem,3.4vw,2.6rem);line-height:1.12}
 .answers .answer {min-width:0}
 .choice-text {overflow-wrap:anywhere}
@@ -837,8 +839,6 @@ kbd {
 @media(max-width:640px){.entry-form {flex-wrap:wrap}.entry-form input{width:100%}.entry-form button{min-height:42px}.ledger{padding:16px}.choice-text{line-height:1.1}}
 
 @media(min-width:1001px){.controls{grid-template-columns:1fr}.field{grid-template-columns:64px 1fr;align-items:center}.field select{min-width:0}}
-.basket-fruit {margin-bottom:-3px}
-.basket-fruit svg,.basket-fruit svg:nth-child(2n) {height:29px}
 .pattern-note {width:100%;font-weight:650;font-size:.94rem}
 
 .audio-unlock {margin:16px 20px 0;text-align:center;color:var(--ink-soft);font-weight:650}

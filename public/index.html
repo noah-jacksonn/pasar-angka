@@ -102,7 +102,10 @@
                 <img src="market.webp" alt="Pixel art fruit stall at a sunny Bali market, crates of mangoes, rambutan and watermelon under a striped awning" width="1600" height="640" decoding="async" onerror="this.hidden=true">
                 <div class="scene-hud" aria-hidden="true">
                   <span class="hud-chip">Open</span>
-                  <span class="hud-chip hud-coin" id="fruit-count"><i></i>0 / 10</span>
+                </div>
+                <div class="basket" role="group" aria-label="Fruit collected this round">
+                  <div class="basket-fruit" aria-hidden="true"></div>
+                  <div class="basket-body"><span id="fruit-count">0 / 10</span></div>
                 </div>
               </figure>
 
@@ -172,16 +175,6 @@
             </div>
           </dl>
 
-          <div class="basket" aria-hidden="true">
-            <div class="basket-fruit">
-              <svg viewBox="0 0 11 13"><use href="#px-mango"/></svg>
-              <svg class="miss" viewBox="0 0 10 6"><use href="#px-melon"/></svg>
-              <svg viewBox="0 0 10 6"><use href="#px-melon"/></svg>
-              <svg viewBox="0 0 11 13"><use href="#px-mango"/></svg>
-            </div>
-            <div class="basket-body"></div>
-          </div>
-
           <div class="controls">
             <label class="field">
               <span>Range</span>
@@ -211,6 +204,7 @@
               <div><dt><kbd>Q</kbd> <kbd>W</kbd> <kbd>F</kbd> <kbd>P</kbd></dt><dd>Pick answer</dd></div>
               <div><dt><kbd>Enter</kbd></dt><dd>Submit typed answer</dd></div>
               <div><dt><kbd>Enter</kbd> or <kbd>Tab</kbd></dt><dd>Next customer after grading</dd></div>
+              <div><dt><kbd>Q</kbd> / <kbd>W</kbd> / <kbd>F</kbd></dt><dd>After a run: play again, practice misses, or see progress</dd></div>
               <div><dt><kbd>L</kbd></dt><dd>Listen</dd></div>
               <div><dt><kbd>M</kbd></dt><dd>Sound on or off</dd></div>
               <div><dt><kbd>G</kbd></dt><dd>Open Progress</dd></div>

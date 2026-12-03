@@ -98,8 +98,10 @@ function renderSidebar(){
   $('round-label').textContent=r.done?'Run complete':'Customer '+Math.min(LENGTH,total+(q()?.attempt?0:1))+' of '+LENGTH;
   $('meter').value=total;$('meter').max=LENGTH;$('meter').textContent=total+' of '+LENGTH;$('meter').setAttribute('aria-valuetext',total+' answers');
   $('score').textContent=percent(wins,total);$('streak').textContent=streak;
-  $('fruit-count').innerHTML='<i></i>'+wins+' / '+LENGTH;
-  one('.basket-fruit').innerHTML=Array.from({length:wins},(_,i)=>fruit(i)).join('');
+  $('fruit-count').textContent=wins+' / '+LENGTH;
+  const basket=one('.basket-fruit');
+  while(basket.childElementCount>wins)basket.lastElementChild.remove();
+  while(basket.childElementCount<wins)basket.insertAdjacentHTML('beforeend',fruit(basket.childElementCount));
   const stages=adaptivePath(state);
   const current=stages.find(stage=>!stage.complete);
   renderPath(stages,current);
@@ -296,9 +298,16 @@ function renderResult(){
   const title=el('h2','',r.review.length?'Review complete!':'Market run complete!');title.id='result-title';title.tabIndex=-1;
   const score=el('p','result-score');score.append(el('b','',percent(hits,total)),document.createTextNode(' accuracy'));
   const label=el('p','',hits+' correct out of '+total+' customers.');
-  const actions=el('div','result-actions');actions.append(button('Play another run','primary',()=>begin()));
-  if(weakList(state).length)actions.append(button('Practice missed numbers','secondary',()=>begin(weakList(state))));
-  actions.append(button('See progress','secondary',()=>showPage('progress')));
+  const actions=el('div','result-actions');
+  function addAction(key,label,style,run){
+    const action=button(label,style,run);
+    action.setAttribute('aria-keyshortcuts',key);
+    action.prepend(el('kbd','',key.toUpperCase()));
+    actions.append(action);
+  }
+  addAction('q','Play another run','primary',()=>begin());
+  if(weakList(state).length)addAction('w','Practice missed numbers','secondary',()=>begin(weakList(state)));
+  addAction('f','See progress','secondary',()=>showPage('progress'));
   box.append(emblem,title,score,label,actions);
 }
 function renderProgress(){
@@ -366,7 +375,14 @@ document.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if((k==='p' && page==='progress')||k==='g'){e.preventDefault();showPage(k==='p'?'play':'progress');return;}
   if(k==='m'){$('sound').click();return;}
-  if(page!=='play'||state.round.done)return;
+  if(page!=='play')return;
+  if(state.round.done){
+    if(['q','w','f'].includes(k)){
+      const action=$('result').querySelector('[aria-keyshortcuts="'+k+'"]');
+      if(action){e.preventDefault();action.click();}
+    }
+    return;
+  }
   if(k==='l'&&!$('listen').hidden){e.preventDefault();$('listen').click();}
   const nextKey=k==='enter'||(k==='tab'&&!e.shiftKey);
   if(nextKey && q().attempt && (e.target===$('next')||!e.target.closest('button,a,summary'))){
