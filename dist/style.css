@@ -855,3 +855,5 @@ kbd {
 .basket-fruit {margin-bottom:-3px}
 .basket-fruit svg,.basket-fruit svg:nth-child(2n) {height:29px}
 .pattern-note {width:100%;font-weight:650;font-size:.94rem}
+
+.audio-unlock {margin:16px 20px 0;text-align:center;color:var(--ink-soft);font-weight:650}

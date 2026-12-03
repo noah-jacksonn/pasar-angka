@@ -1,5 +1,5 @@
 import {phrases,words} from './engine.mjs';
-let context,playing=[],serial=0;
+let context,playing=[],serial=0,unlockListeners;
 const clips = new Map();
 function output() {
   context??=new (window.AudioContext||window.webkitAudioContext)();
@@ -7,6 +7,7 @@ function output() {
 }
 export function silence() {
   serial++;
+  unlockListeners?.abort();
   for (const src of playing) {try {src.stop();}catch{}}
   playing=[];
   window.speechSynthesis?.cancel();
@@ -22,11 +23,23 @@ async function buffer(phrase) {
   }
   return clips.get(phrase);
 }
-export async function pronounce(n,onEnd) {
+export async function pronounce(n,onEnd,onBlocked) {
   silence();
   const id=serial;
   try {
-    const ac=output(); await ac.resume();
+    const ac=output();
+    if(ac.state!=='running') {
+      const listeners=new AbortController();
+      unlockListeners=listeners;
+      const resume=()=>ac.resume().catch(()=>{});
+      for(const event of ['click','keydown','pointerup']) {
+        document.addEventListener(event,resume,{capture:true,signal:listeners.signal});
+      }
+      if(!navigator.userActivation?.isActive)onBlocked?.(true);
+      try {await ac.resume();} finally {listeners.abort();}
+      if(id!==serial)return;
+      onBlocked?.(false);
+    }
     const sounds=await Promise.all(phrases(n).map(buffer));
     if(id!==serial)return;
     let t=ac.currentTime+0.03;
@@ -37,6 +50,7 @@ export async function pronounce(n,onEnd) {
     });
   } catch {
     if(id!==serial)return;
+    onBlocked?.(false);
     const voice=window.speechSynthesis?.getVoices().find(v=>/^id(?:-|_)/i.test(v.lang));
     if(!voice) {onEnd(false);return;}
     const u=new SpeechSynthesisUtterance(words(n));
