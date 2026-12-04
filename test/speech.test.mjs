@@ -52,7 +52,7 @@ test('waits for recall and joins words across a long pause',async t=>{
   handlers.get('audio_started')();
   t.mock.timers.tick(80_000);
   handlers.get('committed_transcript')({text:'empat puluh'});
-  t.mock.timers.tick(15_000);
+  t.mock.timers.tick(85_000);
   assert.equal(connection.commit.mock.callCount(),0);
   assert.equal(connection.close.mock.callCount(),0);
   handlers.get('partial_transcript')({text:'ribu'});

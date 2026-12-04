@@ -1,7 +1,6 @@
 import {Scribe} from './vendor/scribe/client.mjs';
 
 const THINK_TIME_MS=90_000;
-const CONTINUE_TIME_MS=20_000;
 
 let active=null;
 let speechUnavailable=false;
@@ -43,9 +42,9 @@ export async function recordAnswer(ui,isComplete){
   stopRecording();
   const session={ui,confirmed:'',partial:'',ready:false,finishing:false};
   active=session;
-  function waitForSpeech(delay){
+  function waitForSpeech(){
     clearTimeout(session.timer);
-    session.timer=setTimeout(finishRecording,delay);
+    session.timer=setTimeout(finishRecording,THINK_TIME_MS);
   }
   function fail(message){if(close(session))ui.failed(message);}
   session.timer=setTimeout(()=>fail('Microphone setup timed out. Check microphone permission and try again.'),30000);
@@ -59,7 +58,7 @@ export async function recordAnswer(ui,isComplete){
     connection.on('audio_started',()=>{
       if(active!==session)return;
       session.ready=true;speechUnavailable=false;
-      waitForSpeech(THINK_TIME_MS);
+      waitForSpeech();
       ui.started();
     });
     connection.on('partial_transcript',({text})=>{
@@ -70,7 +69,7 @@ export async function recordAnswer(ui,isComplete){
       if(isComplete?.(answer)){
         if(close(session))ui.heard(answer);
       }else if(!session.finishing){
-        waitForSpeech(CONTINUE_TIME_MS);
+        waitForSpeech();
         ui.partial(answer);
       }
     });
@@ -87,7 +86,7 @@ export async function recordAnswer(ui,isComplete){
       }else if(segment){
         // A pause can end a Scribe segment while the learner is still recalling the number.
         ui.partial(session.confirmed);
-        waitForSpeech(CONTINUE_TIME_MS);
+        waitForSpeech();
       }
     }
     connection.on('committed_transcript',heard);

@@ -26,6 +26,22 @@ export function settleTime(db,day,id,used){
     .bind(used,day,id).run();
 }
 
+export async function openScribe(apiKey){
+  const url=new URL('https://api.elevenlabs.io/v1/speech-to-text/realtime');
+  url.search=new URLSearchParams({model_id:'scribe_v3_live',language_code:'id',audio_format:'pcm_16000',
+    commit_strategy:'vad',vad_silence_threshold_secs:'2.5',min_speech_duration_ms:'80',filter_background_audio:'true'}).toString();
+  const controller=new AbortController();
+  const setupTimeout=setTimeout(()=>controller.abort(),10_000);
+  try{
+    const response=await fetch(url,{headers:{Upgrade:'websocket','xi-api-key':apiKey},signal:controller.signal});
+    if(!response.webSocket)throw Error('Could not connect to Scribe.');
+    return response.webSocket;
+  }finally{
+    // Aborting the upgrade request would also disconnect its live WebSocket.
+    clearTimeout(setupTimeout);
+  }
+}
+
 export async function serveVoice(request,env,ctx){
   if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return json({error:'A microphone connection is required.'},426);
   if(request.headers.get('Origin')!==new URL(request.url).origin)return json({error:'Open the game to use the microphone.'},403);
@@ -74,13 +90,8 @@ export async function serveVoice(request,env,ctx){
       if(closed)return;
       if(!held){close(LIMIT_MESSAGE);return;}
       // The server owns the provider connection and measures when it closes.
-      const url=new URL('https://api.elevenlabs.io/v1/speech-to-text/realtime');
-      url.search=new URLSearchParams({model_id:'scribe_v3_live',language_code:'id',audio_format:'pcm_16000',
-        commit_strategy:'vad',vad_silence_threshold_secs:'2.5',min_speech_duration_ms:'80',filter_background_audio:'true'}).toString();
       start=Date.now();schedule();
-      const response=await fetch(url,{headers:{Upgrade:'websocket','xi-api-key':env.ELEVENLABS_API_KEY},signal:AbortSignal.timeout(10000)});
-      provider=response.webSocket;
-      if(!provider)throw Error('Could not connect to Scribe.');
+      provider=await openScribe(env.ELEVENLABS_API_KEY);
       provider.accept();
       if(closed){provider.close(1000,'Practice ended');return;}
       provider.addEventListener('message',event=>{

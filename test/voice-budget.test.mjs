@@ -2,7 +2,26 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
-import {reserveTime,settleTime,serveVoice} from '../server/worker.mjs';
+import {openScribe,reserveTime,settleTime,serveVoice} from '../server/worker.mjs';
+
+test('the setup timeout cancels a stalled upgrade and leaves a connected mic open',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const socket={},signals=[];
+  t.mock.method(globalThis,'fetch',async(url,{signal})=>{
+    signals.push(signal);
+    if(signals.length===1){
+      await new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+    }
+    return {webSocket:socket};
+  });
+  const stalled=assert.rejects(openScribe('key'),{name:'AbortError'});
+  t.mock.timers.tick(10_000);
+  assert.ok(signals[0].aborted);
+  await stalled;
+  assert.equal(await openScribe('key'),socket);
+  t.mock.timers.tick(90_000);
+  assert.equal(signals[1].aborted,false);
+});
 
 async function database(t){
   const db=new DatabaseSync(':memory:');
