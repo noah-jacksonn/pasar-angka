@@ -280,21 +280,25 @@ kbd {
   object-position: center 60%;
   image-rendering: pixelated;
 }
-.scene-hud {
-  position: absolute; inset: 12px 12px auto;
-  display: flex; justify-content: space-between;
-  pointer-events: none;
-}
-.hud-chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 9px;
-  font: 900 12px/1 var(--display);
+.scene-streak {
+  position: absolute; top: 12px; left: 12px;
+  display: flex; align-items: center; gap: .6rem;
+  padding: .3rem .4rem .3rem .75rem;
+  font: 900 .875rem/1 var(--display);
   letter-spacing: .1em; text-transform: uppercase;
   color: var(--paper);
-  background: var(--rind);
+  background: var(--ink);
   border: 2px solid var(--ink);
-  border-radius: 6px;
-  box-shadow: 0 3px 0 var(--ink);
+  border-radius: 9px;
+  box-shadow: 0 3px 0 rgb(0 0 0 / .3);
+}
+.scene-streak strong {
+  min-width: 1.8em; padding: .12em .22em;
+  border-radius: 4px;
+  background: var(--mango); color: var(--ink);
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  font-variant-numeric: tabular-nums;
+  text-align: center; letter-spacing: normal;
 }
 /* ---------- Ticket prompt ---------- */
 
@@ -815,7 +819,7 @@ kbd {
   .console { border-radius: 18px; padding: 8px 8px 10px; }
   .console-top { padding-bottom: 8px; }
   .scene { aspect-ratio: 16 / 9; }
-  .scene-hud { inset: 8px 8px auto; }
+  .scene-streak { top: 8px; left: 8px; }
   .ticket { width: calc(100% - 24px); margin-top: -14px; transform: none; }
   .ticket-stub { padding: 10px 10px 10px 16px; }
   .ticket-stub b { font-size: 20px; }

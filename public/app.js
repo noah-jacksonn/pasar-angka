@@ -95,7 +95,10 @@ function renderSidebar(){
   const r=state.round, a=r.answers, total=a.length,wins=a.filter(v=>v.ok).length;
   $('round-label').textContent=r.done?'Run complete':'Customer '+Math.min(LENGTH,total+(q()?.attempt?0:1))+' of '+LENGTH;
   $('meter').value=total;$('meter').max=LENGTH;$('meter').textContent=total+' of '+LENGTH;$('meter').setAttribute('aria-valuetext',total+' answers');
-  $('score').textContent=percent(wins,total);$('streak').textContent=currentStreak(a);
+  $('score').textContent=percent(wins,total);
+  const streak=String(currentStreak(a));
+  $('streak').textContent=streak;
+  if($('game-streak').textContent!==streak)$('game-streak').textContent=streak;
   $('fruit-count').textContent=wins+' / '+LENGTH;
   const basket=one('.basket-fruit');
   while(basket.childElementCount>wins)basket.lastElementChild.remove();
