@@ -1,4 +1,4 @@
-import {bands, modes, questionTypes, selectedTypes, mixedPlan, currentBand, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, setPracticeOption, restorePracticeRange, MAX, LENGTH} from './engine.mjs';
+import {bands, modes, questionTypes, selectedTypes, mixedPlan, currentBand, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, missedInRound, roundLength, setPracticeOption, restorePracticeRange, MAX} from './engine.mjs';
 import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
@@ -94,16 +94,18 @@ function renderPath(stages,current){
 }
 function renderSidebar(){
   const r=state.round, a=r.answers, total=a.length,wins=a.filter(v=>v.ok).length;
-  $('round-label').textContent=r.done?'Run complete':'Customer '+Math.min(LENGTH,total+(q()?.attempt?0:1))+' of '+LENGTH;
-  $('meter').value=total;$('meter').max=LENGTH;$('meter').textContent=total+' of '+LENGTH;$('meter').setAttribute('aria-valuetext',total+' answers');
+  const length=roundLength(r),review=r.review.length>0;
+  $('round-label').textContent=r.done?(review?'Review complete':'Run complete'):(review?'Review ':'Customer ')+Math.min(length,total+(q()?.attempt?0:1))+' of '+length;
+  $('meter').max=length;$('meter').value=total;$('meter').textContent=total+' of '+length;$('meter').setAttribute('aria-valuetext',total+' of '+length+' answered');
   $('score').textContent=percent(wins,total);
   const streak=String(state.streak);
   $('streak').textContent=streak;
   if($('game-streak').textContent!==streak)$('game-streak').textContent=streak;
-  $('fruit-count').textContent=wins+' / '+LENGTH;
+  $('fruit-count').textContent=wins+' / '+length;
   const basket=one('.basket-fruit');
-  while(basket.childElementCount>wins)basket.lastElementChild.remove();
-  while(basket.childElementCount<wins)basket.insertAdjacentHTML('beforeend',fruit(basket.childElementCount));
+  const visibleFruit=Math.min(wins,10);
+  while(basket.childElementCount>visibleFruit)basket.lastElementChild.remove();
+  while(basket.childElementCount<visibleFruit)basket.insertAdjacentHTML('beforeend',fruit(basket.childElementCount));
   const stages=adaptivePath(state);
   const current=stages.find(stage=>!stage.complete);
   renderPath(stages,current);
@@ -329,7 +331,7 @@ function renderPlay(autoSpeak=true){
   $('next').hidden=!attempt;$('reveal').hidden=Boolean(attempt);
   const comparison=attempt && !attempt.ok && attempt.response!=null?compareAnswer(q()):null;
   renderFeedback(q(),comparison);
-  $('next-label').textContent=isFinished(state)?'See your score':'Next customer';
+  $('next-label').textContent=isFinished(state)?'See your score':r.review.length?'Next number':'Next customer';
   $('breakdown').replaceChildren();if(attempt)breakdown(n,comparison);
   autoplayPrompt();
   if(autoSpeak)startQuestionMic();
@@ -360,7 +362,7 @@ function renderResult(){
   const emblem=el('div','result-emblem');emblem.innerHTML=fruit(0);
   const title=el('h2','',r.review.length?'Review complete!':'Market run complete!');title.id='result-title';title.tabIndex=-1;
   const score=el('p','result-score');score.append(el('b','',percent(hits,total)),document.createTextNode(' accuracy'));
-  const label=el('p','',hits+' correct out of '+total+' customers.');
+  const label=el('p','',hits+' correct out of '+total+'.');
   const actions=el('div','result-actions');
   function addAction(key,label,style,run){
     const action=button(label,style,run);
@@ -369,7 +371,8 @@ function renderResult(){
     actions.append(action);
   }
   addAction('q','Play another run','primary',()=>begin());
-  if(weakList(state).length)addAction('w','Practice missed numbers','secondary',()=>begin(weakList(state)));
+  const missed=missedInRound(r);
+  if(missed.length)addAction('w','Practice missed numbers ('+missed.length+')','secondary',()=>begin(missed));
   addAction('f','See progress','secondary',()=>showPage('progress'));
   box.append(emblem,title,score,label,actions);
 }
@@ -381,13 +384,13 @@ function renderProgress(){
     const block=el('div','stat');block.append(el('span','',label),el('strong','',String(value)));stats.append(block);
   }
   view.append(stats);
-  const weak=weakList(state),section=el('section','ledger');section.append(el('h3','','Missed numbers'));
+  const weak=[...new Set(weakList(state).map(item=>item.n))],section=el('section','ledger');section.append(el('h3','','Missed numbers'));
   if(weak.length){
-    section.append(el('p','','Get a missed number right twice in the same exercise to clear it.'));
+    section.append(el('p','','Review each number once. A correct review answer clears it in every format.'));
     const list=el('ul','weak-list');
-    for(const {n,skill,debt} of weak){
+    for(const n of weak){
       const li=el('li');
-      li.append(el('b','',fmt(n)),el('span','',words(n)),el('small','',(skillLabels[skill]??'Earlier practice')+' · '+debt+' to clear'));
+      li.append(el('b','',fmt(n)),el('span','',words(n)));
       list.append(li);
     }
     section.append(list,button('Practice missed numbers','primary',()=>begin(weak)));

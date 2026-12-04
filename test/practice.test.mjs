@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {compareAnswer,fresh,grade,makeQuestion,matchesSpeech,matchesWords,newRound,words,MAX,parseDigits,restorePracticeRange,weakList,bands,mixedPlan,responseKind,skillStats,setPracticeOption} from '../public/engine.mjs';
+import {compareAnswer,fresh,grade,makeQuestion,matchesSpeech,matchesWords,newRound,words,MAX,parseDigits,restorePracticeRange,weakList,bands,mixedPlan,responseKind,skillStats,setPracticeOption,missedInRound,roundLength,isFinished} from '../public/engine.mjs';
 
 test('a saved streak carries into the next run and resets only when an answer is missed',()=>{
   let s=fresh();
@@ -23,6 +23,7 @@ test('a saved streak carries into the next run and resets only when an answer is
   grade(s,null);
   assert.equal(s.streak,0);
   assert.equal(s.best,11);
+  s.settings.mixedTypes=['word'];
   s.round=newRound(weakList(s));
   s.round.question=makeQuestion(s);
   grade(s,s.round.question.n);
@@ -45,6 +46,8 @@ test('changing practice during review preserves answered questions and outstandi
     const s=fresh();
     s.round=newRound();
     s.round.question=makeQuestion(s);
+    grade(s,null);
+    s.round.question={n:8,mode:'word',attempt:null};
     grade(s,null);
     const missed=weakList(s);
     s.round=newRound(missed);
@@ -83,23 +86,20 @@ test('corrections align independent spellings and show the actual missing word',
   assert.equal(invalid.correct.map(token=>token.word).join(' '),words(21000));
 });
 
-test('typing a missed speaking question clears review debt without counting as mixed or spoken success',()=>{
+test('a review answer clears the number across formats and credits the format actually used',()=>{
   const s=fresh();
   s.settings.mode='mixed';
-  s.settings.mixedTypes=['word'];
+  s.settings.mixedTypes=['type'];
   s.records[4]={total:1,correct:0,debt:0,last:1,skills:{speak:{total:1,correct:0,debt:2,last:1}}};
   s.answered=1;
-  for(const remaining of [1,0]){
-    s.round=newRound([{n:4,skill:'speak'}]);
-    const q=s.round.question=makeQuestion(s,false);
-    assert.equal(q.mode,'speak');
-    q.assignedMode=q.mode;
-    q.mode='type';
-    assert.ok(grade(s,'empat'));
-    assert.equal(s.records[4].skills.speak.debt,remaining);
-  }
+  s.round=newRound(weakList(s));
+  const q=s.round.question=makeQuestion(s,false);
+  assert.equal(q.n,4);
+  assert.equal(q.mode,'type');
+  assert.ok(grade(s,'empat'));
+  assert.equal(s.records[4].skills.speak.debt,0);
   assert.equal(s.records[4].skills.speak.correct,0);
-  assert.equal(s.records[4].skills.type.correct,2);
+  assert.equal(s.records[4].skills.type.correct,1);
   assert.equal(s.mixed,undefined);
 });
 
@@ -144,7 +144,7 @@ test('big-number practice and lookup stop at billions, including old saved revie
   assert.ok(state.round.question.choices.every(n=>n<=MAX));
 });
 
-test('typing digits accepts grouped amounts and preserves the exercise for review',()=>{
+test('typing digits accepts grouped amounts and adds the missed number to review',()=>{
   const s=fresh();
   for(const [n,input,ok] of [[40000,'40.000',true],[40000,'40,000',true],[0,'0',true],[40000,'4000',false],[0,null,false]]){
     s.round=newRound();
@@ -159,7 +159,51 @@ test('typing digits accepts grouped amounts and preserves the exercise for revie
   }
   assert.equal(skillStats(s).digits.correct,3);
   s.round=newRound(weakList(s));
-  assert.equal(makeQuestion(s).mode,'digits');
+  assert.deepEqual(s.round.review.sort((a,b)=>a-b),[0,40000]);
+});
+
+test('results review each distinct miss from that run once, and a retry contains only fresh misses',()=>{
+  const s=fresh();
+  s.round=newRound();
+  for(const n of [12,12,25,37]){
+    s.round.question={n,mode:'word',attempt:null};
+    grade(s,n===25?n:null);
+  }
+  const missed=missedInRound(s.round);
+  assert.deepEqual(missed,[12,37]);
+  s.settings.mixedTypes=['count','speak','digits'];
+  s.round=newRound(missed);
+  assert.equal(roundLength(s.round),2);
+  for(const n of missed){
+    const q=s.round.question=makeQuestion(s,false);
+    assert.equal(q.n,n);
+    assert.ok(q.mode==='digits' || (n===12 && q.mode==='count'));
+    grade(s,n===12?n:null);
+  }
+  assert.ok(isFinished(s));
+  assert.equal(makeQuestion(s),null);
+  s.round=newRound(missedInRound(s.round));
+  assert.deepEqual(s.round.review,[37]);
+  const q=s.round.question=makeQuestion(s,false);
+  assert.equal(q.n,37);
+  grade(s,'37');
+  assert.ok(isFinished(s));
+  assert.equal(weakList(s).length,0);
+  const runs=s.runs;
+  restorePracticeRange(s);
+  assert.equal(s.runs,runs);
+  assert.deepEqual(missedInRound(s.round),[]);
+});
+
+test('resuming an old review drops filler and keeps the exact pending numbers',()=>{
+  const s=fresh();
+  s.round={review:[{n:14,skill:'word'},{n:14,skill:'digits'},{n:29,skill:'type'}],
+    answers:[{n:14,ok:true},{n:15,ok:false}],question:{n:15,mode:'word',choices:[],attempt:null},done:false};
+  restorePracticeRange(s);
+  assert.deepEqual(s.round.review,[14,29]);
+  assert.deepEqual(s.round.answers,[{n:14,ok:true}]);
+  assert.equal(s.round.question,null);
+  assert.equal(makeQuestion(s).n,29);
 });
 
 test('manual mix levels target the specified ratios across a full run',()=>{

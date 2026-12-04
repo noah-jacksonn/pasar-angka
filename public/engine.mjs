@@ -85,7 +85,13 @@ export function matchesWords(input,n) {
 export function fresh() {
   return {version:1,records:{},answered:0,correct:0,runs:0,streak:0,best:0,settings:{range:'auto',mode:'word',sound:true},round:null};
 }
-export const newRound = (review = []) => ({answers:[],question:null,review:[...review],done:false});
+function reviewNumbers(items){
+  const numbers=items.map(item=>typeof item==='number'?item:item.n);
+  return [...new Set(numbers.filter(n=>Number.isSafeInteger(n) && n>=0 && n<=MAX))];
+}
+export const missedInRound=round=>reviewNumbers(round.answers.filter(answer=>!answer.ok));
+export const roundLength=round=>round.review.length?(round.done?round.answers.length:round.review.length):LENGTH;
+export const newRound = (review = []) => ({answers:[],question:null,review:reviewNumbers(review),reviewVersion:2,done:false});
 export function restorePracticeRange(s){
   if(['millions','billions','trillions'].includes(s.settings.range))s.settings.range='big';
   const round=s.round;
@@ -95,12 +101,39 @@ export function restorePracticeRange(s){
   }
   if(!round)return;
   const wasReview=round.review.length>0;
-  round.review=round.review.map(t=>typeof t==='number'?{n:t,skill:'legacy'}:t).filter(t=>t.n<=MAX);
+  if(wasReview && round.reviewVersion!==2){
+    // A legacy review might already have credited a run on its final graded screen.
+    const legacyFinished=round.question?.attempt &&
+      (round.answers.length>=LENGTH || round.review.every(t=>{
+        if(typeof t==='number')return !s.records[t]?.debt;
+        const record=s.records[t.n];
+        const history=t.skill==='legacy'?record:record?.skills?.[t.skill];
+        return !history?.debt;
+      }));
+    round.review=reviewNumbers(round.review);
+    round.reviewVersion=2;
+    if(legacyFinished)round.done=true;
+    if(!round.done && round.review.length){
+      // Older reviews allowed repeats and filler. Keep the first attempt for each actual target.
+      const seen=new Set();
+      round.answers=round.answers.filter(({n})=>{
+        if(!round.review.includes(n) || seen.has(n))return false;
+        seen.add(n);return true;
+      });
+      round.review=[...seen,...round.review.filter(n=>!seen.has(n))];
+      const q=round.question;
+      if(q && (q.attempt?q.n!==round.answers.at(-1)?.n:q.n!==round.review[seen.size]))round.question=null;
+      if(seen.size===round.review.length){
+        s.runs++;
+        round.done=true;
+      }
+    }
+  }
   const question=round.question;
   if(question?.n>MAX || (typeof question?.attempt?.response==='number' && question.attempt.response>MAX)){
     round.question=null;
     if(round.answers.length && (isFinished(s) || (wasReview && !round.review.length)))round.done=true;
-  }else if(question?.choices.some(n=>n>MAX)){
+  }else if(question?.choices?.some(n=>n>MAX)){
     const replacements=alternatives(question.n,bandOf(question.n)).filter(n=>!question.choices.includes(n));
     question.choices=question.choices.map(n=>n>MAX?replacements.pop():n);
   }
@@ -117,7 +150,7 @@ export const skillLabels={
 };
 export const skillOf=q=>q.mode==='count'?'count-'+(q.reply??'pick'):q.mode;
 export const responseKind=q=>q.mode==='count'?(q.reply??'pick'):['type','speak','digits'].includes(q.mode)?q.mode:'pick';
-const entry=(s,n,skill)=>skill==='legacy'?s.records[n]:s.records[n]?.skills?.[skill];
+const entry=(s,n,skill)=>s.records[n]?.skills?.[skill];
 export function weakList(s){
   const items=[];
   for(const [num,record] of Object.entries(s.records)){
@@ -240,6 +273,19 @@ function nextMixedMode(answers,groups){
 }
 export function makeQuestion(s,speech=true) {
   const r=s.round;
+  if(r.review.length){
+    const n=r.review[r.answers.length];
+    if(n===undefined)return null;
+    const plan=mixedPlan(s,bandOf(n),speech);
+    const allowed=plan.groups.flatMap(group=>group.modes).filter(mode=>
+      (mode!=='speak' || speech) && (mode!=='count' || fruitUnit(n)!==null));
+    const lastSkill=Object.entries(s.records[n]?.skills??{}).sort(([,a],[,b])=>b.last-a.last)[0]?.[0];
+    const different=allowed.filter(mode=>mode!==lastSkill?.split('-')[0]);
+    const pool=different.length?different:allowed;
+    const varied=pool.filter(mode=>mode!==r.answers.at(-1)?.mode);
+    const mode=pick(varied.length?varied:pool)??'digits';
+    return {n,mode,reply:mode==='count'?plan.countReply:undefined,mixed:false,choices:alternatives(n,bandOf(n)),attempt:null};
+  }
   const band=currentBand(s);
   let mode=s.settings.mode,reply=s.settings.countReply??'pick';
   if(mode==='mixed'){
@@ -248,30 +294,23 @@ export function makeQuestion(s,speech=true) {
     reply=plan.countReply;
   }
   const recent=r.answers.slice(-2).map(a=>a.n);
-  const remaining=r.review.filter(t=>entry(s,t.n,t.skill)?.debt>0);
-  const target=pick(remaining.filter(t=>!recent.includes(t.n)));
   const skill=skillOf({mode,reply});
   const due=weakList(s).filter(t=>
     !recent.includes(t.n) && s.answered-t.last>=2 &&
     (t.skill===skill||t.skill==='legacy') && (mode!=='count'||fruitUnit(t.n)!==null) &&
     (s.settings.range==='auto'||bandOf(t.n).id===s.settings.range));
   let n;
-  if(target){
-    n=target.n;
-    if(target.skill!=='legacy')[mode,reply]=target.skill.split('-');
-    if(mode==='count' && fruitUnit(n)===null)mode='number';
-  }else if(!remaining.length && due.length && (r.answers.length%3===0||Math.random()<.35)){
+  if(due.length && (r.answers.length%3===0||Math.random()<.35)){
     n=due[0].n;
   }else{
-    const b=remaining.length?bandOf(remaining[0].n):band;
     const sample=mode==='count'?countNumber:generate;
-    const choices=Array.from({length:24},()=>sample(b)).filter(v=>!recent.includes(v));
+    const choices=Array.from({length:24},()=>sample(band)).filter(v=>!recent.includes(v));
     choices.sort((a,b)=>(entry(s,a,skill)?.total??0)-(entry(s,b,skill)?.total??0) ||
       (s.records[a]?.total??0)-(s.records[b]?.total??0));
-    n=s.answered===0&&b.id==='units'?4:choices[0]??sample(b);
+    n=s.answered===0&&band.id==='units'?4:choices[0]??sample(band);
   }
-  return {n,mode,reply:mode==='count'?reply:undefined,reviewSkill:target?.skill,
-    mixBand:s.settings.mode==='mixed'?band.id:undefined,mixed:!r.review.length && s.settings.mode==='mixed',
+  return {n,mode,reply:mode==='count'?reply:undefined,
+    mixBand:s.settings.mode==='mixed'?band.id:undefined,mixed:s.settings.mode==='mixed',
     choices:alternatives(n,bandOf(n)),attempt:null};
 }
 function speechWords(input){
@@ -354,10 +393,9 @@ export function grade(s,response) {
   const bySkill=rec.skills[skill]??={total:0,correct:0,debt:0,last:0};
   bySkill.total++;bySkill.correct+=Number(ok);bySkill.last=s.answered;
   bySkill.debt=ok?Math.max(0,bySkill.debt-1):2;
-  // A review fallback clears the requested item, but accuracy stays with the exercise actually answered.
-  if(ok && q.reviewSkill && q.reviewSkill!=='legacy' && q.reviewSkill!==skill){
-    const reviewed=rec.skills[q.reviewSkill];
-    if(reviewed)reviewed.debt=Math.max(0,reviewed.debt-1);
+  if(ok && r.review.length){
+    rec.debt=0;
+    for(const history of Object.values(rec.skills))history.debt=0;
   }
   if(q.mixed && !r.review.length){s.mixed??={total:0,correct:0};s.mixed.total++;s.mixed.correct+=Number(ok);}
   q.attempt={ok,response};r.answers.push({n:q.n,ok,mode:q.mode,assignedMode:q.assignedMode});
@@ -369,7 +407,7 @@ export function grade(s,response) {
 
 export function isFinished(s) {
   const r=s.round;
-  return r.answers.length>=LENGTH || (r.review.length>0 && r.review.every(t=>!entry(s,t.n,t.skill)?.debt));
+  return r.answers.length>=roundLength(r);
 }
 
 export function setPracticeOption(s,field,value,speech){
@@ -377,7 +415,7 @@ export function setPracticeOption(s,field,value,speech){
   if(s.round.review.length && !s.round.done){
     if(field==='mixLevel')s.settings.mode='mixed';
     // A finished review has already counted toward completed runs.
-    if(isFinished(s))s.round=newRound();
+    if(isFinished(s) || s.round.answers.length>=LENGTH)s.round=newRound();
     else s.round.review=[];
   }
   if(!s.round.done && !s.round.question?.attempt)s.round.question=makeQuestion(s,speech);
