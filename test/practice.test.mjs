@@ -43,6 +43,18 @@ test('typing a missed speaking question clears review debt without counting as m
   assert.equal(s.mixed,undefined);
 });
 
+test('the explanation marks only the missed number parts and identifies extra amounts',()=>{
+  const compare=(n,mode,response)=>compareAnswer({n,mode,attempt:{response}});
+  for(const [mode,input] of [['digits','42,500'],['word',42500],['type','empat puluh dua ribu lima ratus'],['speak','42.500']]){
+    assert.deepEqual(compare(42600,mode,input).missedParts,[600]);
+  }
+  assert.deepEqual(compare(1_000_102,'type','sejuta satu ratus tiga').missedParts,[2]);
+  assert.deepEqual(compare(1_000_102,'type','sejuta dua').missedParts,[100]);
+  const extra=compare(40002,'digits','40.502');
+  assert.deepEqual(extra.missedParts,[]);
+  assert.equal(extra.extra,'500');
+});
+
 test('big-number practice and lookup stop at billions, including old saved reviews',()=>{
   const state=fresh();
   state.settings.range='trillions';

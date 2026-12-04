@@ -64,21 +64,23 @@ const longForms={seratus:'satu ratus',seribu:'satu ribu'};
 
 // Each group may use its own spelling. Only a whole one-million group can become "sejuta".
 function answerForms(n,input) {
-  let forms=[''];
+  let forms=[[]];
   const typed=' '+input+' ';
   for(const [phrase,amount] of parts(n)){
     const short=shortScales.get(amount);
     const chunks=short ? [[phrase,short]] : phrase.split(' ').map(word=>[word,longForms[word]]);
+    let spellings=[''];
     for(const [usual,alternate] of chunks){
       const options=alternate && typed.includes(' '+alternate+' ') ? [usual,alternate] : [usual];
-      forms=forms.flatMap(prefix=>options.map(option=>prefix?prefix+' '+option:option));
+      spellings=spellings.flatMap(prefix=>options.map(option=>prefix?prefix+' '+option:option));
     }
+    forms=forms.flatMap(previous=>spellings.map(spelling=>[...previous,spelling]));
   }
   return forms;
 }
 export function matchesWords(input,n) {
   const entered=cleanAnswer(input);
-  return answerForms(n,entered).includes(entered);
+  return answerForms(n,entered).some(form=>form.join(' ')===entered);
 }
 export function fresh() {
   return {version:1,records:{},answered:0,correct:0,runs:0,best:0,settings:{range:'auto',mode:'word',sound:true},round:null};
@@ -283,19 +285,33 @@ export function matchesSpeech(input,n){
 export function compareAnswer(question){
   const {response}=question.attempt;
   const kind=responseKind(question);
-  if(kind==='digits'){
-    const value=parseDigits(response);
-    return alignWords([...String(value??response)],[...String(question.n)]);
+  if(kind==='digits' || kind==='pick'){
+    const value=kind==='pick'?response:parseDigits(response);
+    const enteredParts=parts(value).map(([,amount])=>amount);
+    const expectedParts=parts(question.n).map(([,amount])=>amount);
+    const missedParts=expectedParts.filter(amount=>!enteredParts.includes(amount));
+    const extra=enteredParts.filter(amount=>!expectedParts.includes(amount)).map(fmt).join(' + ');
+    const tokens=n=>kind==='digits'?[...String(n)]:words(n).split(' ');
+    return {...alignWords(tokens(value),tokens(question.n)),missedParts,extra};
   }
-  const phrase=kind==='pick'?words(response):kind==='speak'?speechWords(response):String(response);
+  const phrase=kind==='speak'?speechWords(response):String(response);
   const input=cleanAnswer(phrase);
   const entered=input.split(' ').filter(Boolean);
   let best;
+  let bestForm;
   for(const form of answerForms(question.n,input)){
-    const candidate=alignWords(entered,form.split(' '));
-    if(!best || candidate.edits<best.edits)best=candidate;
+    const candidate=alignWords(entered,form.join(' ').split(' '));
+    if(!best || candidate.edits<best.edits){best=candidate;bestForm=form;}
   }
-  return {actual:best.actual,correct:best.correct};
+  const amounts=parts(question.n),missedParts=[];
+  let offset=0;
+  for(const [i,spelling] of bestForm.entries()){
+    const end=offset+spelling.split(' ').length;
+    if(best.correct.slice(offset,end).some(token=>!token.matched))missedParts.push(amounts[i][1]);
+    offset=end;
+  }
+  const extra=best.actual.filter(token=>!token.matched).map(token=>token.word).join(' ');
+  return {...best,missedParts,extra};
 }
 function alignWords(entered,expected) {
   const lengths=Array.from({length:entered.length+1},()=>new Uint16Array(expected.length+1));

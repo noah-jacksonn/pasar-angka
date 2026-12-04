@@ -125,7 +125,7 @@ function answer(value){
   stopAudio();if(state.settings.sound)chime(q().attempt.ok);
   save();renderPlay();$('next').focus({preventScroll:true});
 }
-function breakdown(n){
+function breakdown(n,comparison){
   const box=$('breakdown');box.replaceChildren();
   const chunks=parts(n);
   const rule=n<10 ? '' : n===10 ? 'Sepuluh means one ten.' : n===11 ? 'Sebelas means eleven.' :
@@ -137,10 +137,15 @@ function breakdown(n){
   if(rule)box.append(el('p','pattern-note',rule));
   for(const [i,[name,v]] of chunks.entries()) {
     if(i)box.append(el('span','op','+'));
-    const p=el('span','part');
-    const id=el('b','',name);id.lang='id';p.append(id,el('small','',fmt(v)));box.append(p);
+    const missed=comparison?.missedParts.includes(v);
+    const p=el('span',missed?'part missed':'part');
+    const id=el('b','',name);id.lang='id';
+    p.append(id,el('small','',(missed?'Missed · ':'')+fmt(v)));box.append(p);
   }
   if(chunks.length>1){box.append(el('span','op','='),el('strong','part total',fmt(n)));}
+  if(comparison && !comparison.missedParts.length && comparison.extra){
+    const extra=el('span','part missed');extra.append(el('b','',comparison.extra),el('small','','Extra in your answer'));box.append(extra);
+  }
 }
 function changeReply(kind){
   stopAudio();
@@ -232,7 +237,9 @@ function renderAnswers(question){
     input.placeholder=numeric?'Enter digits':'Indonesian number words';
     input.setAttribute('aria-label',numeric?'Answer in digits':'Answer in Indonesian');
     if(numeric)input.inputMode='numeric';
-    input.value=attempt?.response??'';input.disabled=Boolean(attempt);
+    const submitted=attempt?.response??'';
+    const amount=numeric?parseDigits(submitted):null;
+    input.value=amount===null?submitted:fmt(amount);input.disabled=Boolean(attempt);
     const submit=el('button','primary','Check');submit.type='submit';submit.disabled=Boolean(attempt);
     input.oninput=()=>input.setCustomValidity('');
     f.onsubmit=e=>{
@@ -264,7 +271,7 @@ function renderAnswers(question){
     grid.append(b);
   });box.append(grid);
 }
-function renderFeedback(question){
+function renderFeedback(question,comparison){
   const box=$('feedback'),attempt=question.attempt;
   box.replaceChildren();
   box.className='feedback'+(attempt?(attempt.ok?' good':' bad'):'');
@@ -274,7 +281,7 @@ function renderFeedback(question){
     box.textContent=words(question.n)+' = '+fmt(question.n)+'. Back in practice.';
     return;
   }
-  const {actual,correct}=compareAnswer(question);
+  const {actual,correct}=comparison;
   const numeric=responseKind(question)==='digits';
   const lines=el('div','correction-lines');
   function addLine(label,tokens,editTag){
@@ -282,13 +289,14 @@ function renderFeedback(question){
     phrase.lang='id';
     tokens.forEach(({word,matched},i)=>{
       if(i && !numeric)phrase.append(' ');
+      if(i && numeric && (tokens.length-i)%3===0)phrase.append('.');
       phrase.append(el(matched?'span':editTag,matched?'word-match':'',word));
     });
     line.append(el('span','correction-label',label),phrase);lines.append(line);
   }
   const chosenNumber=responseKind(question)==='pick'?' · '+fmt(attempt.response):'';
   addLine('Your answer'+chosenNumber,actual,'del');
-  addLine('Correct · '+fmt(question.n),correct,'ins');
+  addLine(numeric?'Correct answer':'Correct · '+fmt(question.n),correct,'ins');
   lines.append(el('small','correction-note','Back in practice.'));
   box.classList.add('word-comparison');box.append(lines);
 }
@@ -314,9 +322,10 @@ function renderPlay(autoSpeak=true){
   one('.ticket-stub b').textContent=String(r.answers.length+(attempt?0:1)).padStart(2,'0');
   renderAnswers(q());
   $('next').hidden=!attempt;$('reveal').hidden=Boolean(attempt);
-  renderFeedback(q());
+  const comparison=attempt && !attempt.ok && attempt.response!=null?compareAnswer(q()):null;
+  renderFeedback(q(),comparison);
   $('next-label').textContent=isFinished(state)?'See your score':'Next customer';
-  $('breakdown').replaceChildren();if(attempt)breakdown(n);
+  $('breakdown').replaceChildren();if(attempt)breakdown(n,comparison);
   autoplayPrompt();
   if(autoSpeak)startQuestionMic();
 }

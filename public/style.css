@@ -558,6 +558,13 @@ kbd {
 }
 .breakdown .part b { font: 900 17px/1.1 var(--display); }
 .breakdown .part small { font-size: 12px; font-weight: 800; color: var(--ink-soft); }
+.breakdown .part.missed {
+  color: #852235;
+  background: var(--melon-soft);
+  border-color: #a62a3c;
+  box-shadow: 0 2px 0 #a62a3c;
+}
+.breakdown .part.missed small { color: inherit; }
 .breakdown .part.total { background: var(--mango); justify-content: center; min-height: 46px; }
 .breakdown .part.total b { font-size: 22px; }
 .breakdown .op { font: 900 18px/1 var(--display); color: var(--ink-soft); }
