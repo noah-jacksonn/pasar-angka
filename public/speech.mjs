@@ -5,8 +5,9 @@ const CONTINUE_TIME_MS=20_000;
 
 let active=null;
 let speechUnavailable=false;
+let exhaustedDay='';
 export const hasSpeech=()=>Boolean(navigator.mediaDevices?.getUserMedia && window.WebSocket && window.AudioWorkletNode);
-export const canMixSpeech=()=>hasSpeech()&&!speechUnavailable;
+export const canMixSpeech=()=>hasSpeech()&&!speechUnavailable&&exhaustedDay!==new Date().toISOString().slice(0,10);
 
 function close(session){
   if(active!==session)return false;
@@ -56,6 +57,7 @@ export async function recordAnswer(ui,isComplete){
     const data=await response.json();
     if(active!==session)return;
     if(!response.ok||typeof data.token!=='string'){
+      if(data.code==='daily_voice_limit')exhaustedDay=new Date().toISOString().slice(0,10);
       if([401,403,503].includes(response.status))speechUnavailable=true;
       fail(data.error||'Could not start Scribe. Try again.');return;
     }

@@ -1,0 +1,4 @@
+CREATE TABLE voice_budget (
+  day TEXT PRIMARY KEY NOT NULL,
+  starts INTEGER NOT NULL
+);

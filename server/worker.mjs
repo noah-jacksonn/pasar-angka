@@ -1,13 +1,23 @@
 function json(value,status=200){
   return Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
 }
+const DAILY_VOICE_STARTS=60;
+const MAX_SESSION_SECONDS=120;
 export async function mintToken(request,env){
   if(request.method!=='POST')return json({error:'Use POST.'},405);
-  if(!request.headers.get('oai-authenticated-user-id'))return json({error:'Sign in to the game to use the microphone.'},401);
   if(request.headers.get('sec-fetch-site')==='cross-site'||request.headers.get('content-type')!=='application/json')return json({error:'Open the game to use the microphone.'},403);
-  if(!env.ELEVENLABS_API_KEY)return json({error:'The speech service is not configured.'},503);
+  if(!env.ELEVENLABS_API_KEY || !env.DB)return json({error:'Voice practice is unavailable. You can type your answer.'},503);
   try{
-    const res=await fetch('https://api.elevenlabs.io/v1/single-use-token/realtime_scribe',{
+    // Reserve before asking for a token. An uncertain upstream response still consumes its slot.
+    const slot=await env.DB.prepare(`
+      INSERT INTO voice_budget (day, starts) VALUES (date('now'), 1)
+      ON CONFLICT(day) DO UPDATE SET starts = starts + 1 WHERE starts < ?
+      RETURNING day
+    `).bind(DAILY_VOICE_STARTS).first();
+    if(!slot)return json({code:'daily_voice_limit',error:"Today's voice limit has been reached. Type your answer or try again after 00:00 UTC."},429);
+    const url=new URL('https://api.elevenlabs.io/v1/single-use-token/realtime_scribe');
+    url.searchParams.set('max_session_duration_seconds',String(MAX_SESSION_SECONDS));
+    const res=await fetch(url,{
       method:'POST',headers:{'xi-api-key':env.ELEVENLABS_API_KEY},signal:AbortSignal.timeout(10000)
     });
     if(res.status===429)return json({error:'Scribe is busy. Try again in a moment.'},429);
