@@ -366,3 +366,14 @@ export function isFinished(s) {
   const r=s.round;
   return r.answers.length>=LENGTH || (r.review.length>0 && r.review.every(t=>!entry(s,t.n,t.skill)?.debt));
 }
+
+export function setPracticeOption(s,field,value,speech){
+  s.settings[field]=value;
+  if(s.round.review.length && !s.round.done){
+    if(field==='mixLevel')s.settings.mode='mixed';
+    // A finished review has already counted toward completed runs.
+    if(isFinished(s))s.round=newRound();
+    else s.round.review=[];
+  }
+  if(!s.round.done && !s.round.question?.attempt)s.round.question=makeQuestion(s,speech);
+}

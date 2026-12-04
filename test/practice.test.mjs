@@ -1,6 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {compareAnswer,fresh,grade,makeQuestion,matchesSpeech,matchesWords,newRound,words,MAX,parseDigits,restorePracticeRange,weakList,bands,mixedPlan,responseKind,skillStats} from '../public/engine.mjs';
+import {compareAnswer,fresh,grade,makeQuestion,matchesSpeech,matchesWords,newRound,words,MAX,parseDigits,restorePracticeRange,weakList,bands,mixedPlan,responseKind,skillStats,setPracticeOption} from '../public/engine.mjs';
+
+test('changing practice during review preserves answered questions and outstanding misses',()=>{
+  for(const [field,value] of [['mode','digits'],['range','teens'],['mixLevel','hard']]){
+    const s=fresh();
+    s.round=newRound();
+    s.round.question=makeQuestion(s);
+    grade(s,null);
+    const missed=weakList(s);
+    s.round=newRound(missed);
+    s.round.question=makeQuestion(s);
+    grade(s,null);
+    s.round.question=makeQuestion(s);
+    setPracticeOption(s,field,value,false);
+    assert.deepEqual(s.round.review,[]);
+    assert.equal(s.round.answers.length,1);
+    assert.equal(weakList(s)[0].debt,2);
+    assert.equal(s.round.question.reviewSkill,undefined);
+    if(field==='mode')assert.equal(s.round.question.mode,'digits');
+    if(field==='range')assert.ok(s.round.question.n>=11 && s.round.question.n<=19);
+    if(field==='mixLevel')assert.ok(s.round.question.mixed && s.settings.mixLevel==='hard');
+  }
+});
 
 test('scale contractions apply only to a group with a multiplier of one',()=>{
   for(const [scale,name] of [[1e6,'juta'],[1e9,'miliar']]){

@@ -1,4 +1,4 @@
-import {bands, modes, questionTypes, selectedTypes, mixedPlan, currentBand, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, currentStreak, isFinished, restorePracticeRange, MAX, LENGTH} from './engine.mjs';
+import {bands, modes, questionTypes, selectedTypes, mixedPlan, currentBand, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, currentStreak, isFinished, setPracticeOption, restorePracticeRange, MAX, LENGTH} from './engine.mjs';
 import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
@@ -106,12 +106,13 @@ function renderSidebar(){
   const stages=adaptivePath(state);
   const current=stages.find(stage=>!stage.complete);
   renderPath(stages,current);
-  $('range').value=state.settings.range;$('practice').value=state.settings.mode;
-  $('range').disabled=r.review.length>0&&!r.done;
-  $('practice').disabled=$('range').disabled;
+  const reviewing=r.review.length>0&&!r.done;
+  reviewOption.hidden=!reviewing;
+  $('range').value=state.settings.range;
+  $('practice').value=reviewing?'review':state.settings.mode;
   renderMixedPicker();
-  if(r.review.length&&!r.done){
-    $('range-note').textContent='Reviewing · '+modes[q().mode];
+  if(reviewing){
+    $('range-note').textContent='Reviewing · '+modes[q().mode]+'. Change practice or range to leave review.';
   }else if(state.settings.range==='auto'){
     $('range-note').textContent=current?'Adaptive path · '+current.band.name:'Mixed practice';
   }else{
@@ -427,14 +428,21 @@ const modeExamples={
 };
 function renderMixedPicker(){
   const picker=$('mixed-picker');
-  picker.hidden=state.settings.mode!=='mixed'||$('practice').disabled;
-  $('mix-level-field').hidden=picker.hidden;
-  $('mix-description').hidden=picker.hidden;
-  if(picker.hidden){picker.open=false;return;}
+  const reviewing=state.round.review.length>0&&!state.round.done;
+  picker.hidden=reviewing || state.settings.mode!=='mixed';
+  $('mix-level-field').hidden=!reviewing && picker.hidden;
+  $('mix-description').hidden=$('mix-level-field').hidden;
+  if(!reviewing && picker.hidden){picker.open=false;return;}
+  const setting=state.settings.mixLevel??'auto';
+  $('mix-level').value=reviewing?'review':setting;
+  if(reviewing){
+    picker.open=false;
+    $('mix-level').options[0].textContent='Auto';
+    $('mix-description').textContent='Choose a mix level to return to Mixed practice.';
+    return;
+  }
   const band=bands.find(b=>b.id===state.settings.range)??bands.find(b=>b.id===q()?.mixBand)??currentBand(state);
   const {level,groups}=mixedPlan(state,band,canMixSpeech());
-  const setting=state.settings.mixLevel??'auto';
-  $('mix-level').value=setting;
   const name=level[0].toUpperCase()+level.slice(1);
   $('mix-level').options[0].textContent=setting==='auto'?'Auto · '+name:'Auto';
   const weight=groups.reduce((sum,g)=>sum+g.weight,0);
@@ -483,11 +491,6 @@ $('mixed-picker').addEventListener('keydown',e=>{
   }
   e.stopPropagation();
 });
-function setOption(field,value,autoSpeak){
-  state.settings[field]=value;
-  if(!state.round.done && !q().attempt)state.round.question=makeQuestion(state,canMixSpeech());
-  save();renderPlay(autoSpeak);
-}
 $('play-tab').onclick=()=>showPage('play');$('progress-tab').onclick=()=>showPage('progress');
 one('.brand').onclick=e=>{e.preventDefault();showPage('play');};
 $('sound').onclick=()=>{state.settings.sound=!state.settings.sound;stopAudio();save();renderSidebar();autoplayPrompt();};
@@ -497,6 +500,9 @@ for(const [value,label] of [['auto','Adaptive path'],...bands.map(b=>[b.id,b.nam
   $('range').add(new Option(label,value));
 }
 $('practice').replaceChildren();for(const [v,label] of Object.entries(modes))$('practice').add(new Option(label,v));
+const reviewOption=new Option('Review missed numbers','review');
+reviewOption.disabled=true;
+$('practice').add(reviewOption);
 for(const [id,field] of [['range','range'],['practice','mode'],['mix-level','mixLevel']]){
   const select=$(id);
   let keyboardBrowsing=false,awaitingConfirmation=false;
@@ -514,7 +520,8 @@ for(const [id,field] of [['range','range'],['practice','mode'],['mix-level','mix
   select.addEventListener('change',()=>{
     stopAudio();
     awaitingConfirmation=keyboardBrowsing;
-    setOption(field,select.value,!keyboardBrowsing);
+    setPracticeOption(state,field,select.value,canMixSpeech());
+    save();renderPlay(!keyboardBrowsing);
     if(!keyboardBrowsing && !state.round.done && !q().attempt && responseKind(q())==='speak')focusQuestion();
   });
 }
