@@ -5,15 +5,14 @@ const CONTINUE_TIME_MS=20_000;
 
 let active=null;
 let speechUnavailable=false;
-let exhaustedDay='';
+let retryVoiceAt=0;
 export const hasSpeech=()=>Boolean(navigator.mediaDevices?.getUserMedia && window.WebSocket && window.AudioWorkletNode);
-export const canMixSpeech=()=>hasSpeech()&&!speechUnavailable&&exhaustedDay!==new Date().toISOString().slice(0,10);
+export const canMixSpeech=()=>hasSpeech()&&!speechUnavailable&&Date.now()>=retryVoiceAt;
 
 function close(session){
   if(active!==session)return false;
   active=null;
   clearTimeout(session.timer);
-  session.controller.abort();
   session.connection?.close();
   return true;
 }
@@ -42,7 +41,7 @@ export function finishRecording(){
 }
 export async function recordAnswer(ui,isComplete){
   stopRecording();
-  const session={controller:new AbortController(),ui,confirmed:'',partial:'',ready:false,finishing:false};
+  const session={ui,confirmed:'',partial:'',ready:false,finishing:false};
   active=session;
   function waitForSpeech(delay){
     clearTimeout(session.timer);
@@ -51,19 +50,8 @@ export async function recordAnswer(ui,isComplete){
   function fail(message){if(close(session))ui.failed(message);}
   session.timer=setTimeout(()=>fail('Microphone setup timed out. Check microphone permission and try again.'),30000);
   try{
-    const response=await fetch('/api/scribe-token',{
-      method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store',signal:session.controller.signal
-    });
-    const data=await response.json();
-    if(active!==session)return;
-    if(!response.ok||typeof data.token!=='string'){
-      if(data.code==='daily_voice_limit')exhaustedDay=new Date().toISOString().slice(0,10);
-      if([401,403,503].includes(response.status))speechUnavailable=true;
-      fail(data.error||'Could not start Scribe. Try again.');return;
-    }
     const connection=Scribe.connect({
-      token:data.token,modelId:'scribe_v3_live',languageCode:'id',commitStrategy:'vad',
-      vadSilenceThresholdSecs:2.5,minSpeechDurationMs:80,filterBackgroundAudio:true,
+      baseUri:location.origin.replace(/^http/,'ws'),token:'',modelId:'scribe_v3_live',
       microphone:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,
         workletPaths:{scribeAudioProcessor:'/vendor/scribe/processor.js'}}
     });
@@ -107,7 +95,10 @@ export async function recordAnswer(ui,isComplete){
     connection.on('error',error=>{
       if(active!==session)return;
       const reason=String(error?.error??error?.message??'');
-      if(/permission|notallowed|not allowed|denied/i.test(reason)){
+      if(reason.startsWith('The shared mic time')){
+        retryVoiceAt=Date.now()+30_000;
+        fail(reason);
+      }else if(/permission|notallowed|not allowed|denied/i.test(reason)){
         speechUnavailable=true;
         fail('Allow microphone access in your browser, then try again.');
       }else if(/device|microphone|audio source/i.test(reason)){

@@ -101,6 +101,8 @@ function renderSidebar(){
   const streak=String(state.streak);
   $('streak').textContent=streak;
   if($('game-streak').textContent!==streak)$('game-streak').textContent=streak;
+  const best=String(state.best);
+  if($('game-best').textContent!==best)$('game-best').textContent=best;
   $('fruit-count').textContent=wins+' / '+length;
   const basket=one('.basket-fruit');
   const visibleFruit=Math.min(wins,10);
@@ -370,9 +372,9 @@ function renderResult(){
     action.prepend(el('kbd','',key.toUpperCase()));
     actions.append(action);
   }
-  addAction('q','Play another run','primary',()=>begin());
   const missed=missedInRound(r);
-  if(missed.length)addAction('w','Practice missed numbers ('+missed.length+')','secondary',()=>begin(missed));
+  if(missed.length)addAction('q','Practice missed numbers ('+missed.length+')','primary',()=>begin(missed));
+  addAction(missed.length?'w':'q','Play another run',missed.length?'secondary':'primary',()=>begin());
   addAction('f','See progress','secondary',()=>showPage('progress'));
   box.append(emblem,title,score,label,actions);
 }

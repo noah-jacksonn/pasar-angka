@@ -10,6 +10,6 @@ Learn Indonesian numbers at a Balinese fruit stall. Hear a price like *delapan r
 
 Run `python3 -m http.server 8000 --directory public` and open `http://localhost:8000`. Pronunciation clips are included. Progress is saved in your browser.
 
-Live microphone transcription uses the hosted Worker, a D1 database, and a server-side `ELEVENLABS_API_KEY`. The public game shares 60 voice starts per UTC day, capped at two minutes each. All other exercises remain available when the limit is reached.
+Live microphone transcription uses the hosted Worker, a D1 database, and a server-side `ELEVENLABS_API_KEY`. Players share two hours of live microphone time per day, resetting at 00:00 UTC. Listening and typed practice are unlimited.
 
 Run the tests with `node --test` on Node.js 24 or later.

@@ -99,6 +99,7 @@ export function restorePracticeRange(s){
     // Older saves retain the answer order only for the most recent round.
     s.streak=currentStreak(round?.answers??[]);
   }
+  s.best=Math.max(Number.isSafeInteger(s.best)?s.best:0,s.streak);
   if(!round)return;
   const wasReview=round.review.length>0;
   if(wasReview && round.reviewVersion!==2){

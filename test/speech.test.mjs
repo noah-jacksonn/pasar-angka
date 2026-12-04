@@ -12,7 +12,8 @@ test('Scribe connects in Indonesian and reports the finished transcript once',as
       this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({message_type:type,text})}));
     }
   }
-  t.mock.method(globalThis,'fetch',async()=>Response.json({token:'test-token'}));
+  globalThis.location={origin:'https://game.test'};
+  t.after(()=>{delete globalThis.location;});
   const original=globalThis.WebSocket;
   globalThis.WebSocket=Socket;
   t.after(()=>{globalThis.WebSocket=original;});
@@ -26,7 +27,7 @@ test('Scribe connects in Indonesian and reports the finished transcript once',as
   for(const finalEvent of ['partial_transcript','committed_transcript','final_transcript']){
     events.length=0;
     await recordAnswer(ui,text=>matchesSpeech(text,20));
-    assert.equal(socket.url.searchParams.get('language_code'),'id');
+    assert.equal(socket.url.origin,'wss://game.test');
     socket.transcript('partial_transcript','dua');
     assert.deepEqual(events,[['partial','dua']]);
     socket.transcript(finalEvent,'dua puluh');
@@ -40,7 +41,8 @@ test('Scribe connects in Indonesian and reports the finished transcript once',as
 test('waits for recall and joins words across a long pause',async t=>{
   const {Scribe}=await import('../public/vendor/scribe/client.mjs');
   t.mock.timers.enable({apis:['setTimeout']});
-  t.mock.method(globalThis,'fetch',async()=>Response.json({token:'test-token'}));
+  globalThis.location={origin:'https://game.test'};
+  t.after(()=>{delete globalThis.location;});
   const handlers=new Map(),heard=[];
   const connection={on:(event,callback)=>handlers.set(event,callback),commit:t.mock.fn(),close:t.mock.fn()};
   t.mock.method(Scribe,'connect',()=>connection);
