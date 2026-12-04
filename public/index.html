@@ -107,9 +107,10 @@
             <section id="round-card" class="round-card" aria-labelledby="question-label">
               <figure class="scene">
                 <img src="market.webp" alt="Pixel art fruit stall at a sunny Bali market, crates of mangoes, rambutan and watermelon under a striped awning" width="1600" height="640" decoding="async" onerror="this.hidden=true">
-                <div class="scene-streak" role="status" aria-atomic="true">
-                  <span>Streak</span> <strong id="game-streak">0</strong>
+                <div id="streak-badge" class="scene-streak" role="status" aria-atomic="true">
+                  <span class="streak-label">Streak</span> <strong id="game-streak">0</strong>
                   <span class="scene-best">Best <b id="game-best">0</b></span>
+                  <span id="streak-change" class="streak-change" aria-hidden="true"></span>
                 </div>
                 <div class="basket" role="group" aria-label="Fruit collected this round">
                   <div class="basket-fruit" aria-hidden="true"></div>
