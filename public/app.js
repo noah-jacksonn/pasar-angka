@@ -1,10 +1,11 @@
-import {bands, modes, questionTypes, selectedTypes, mixedPlan, currentBand, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, currentStreak, isFinished, setPracticeOption, restorePracticeRange, MAX, LENGTH} from './engine.mjs';
+import {bands, modes, questionTypes, selectedTypes, mixedPlan, currentBand, replyLabels, skillLabels, skillStats, responseKind, fruitUnit, words, fmt, parts, parseDigits, compareAnswer, matchesSpeech, percent, adaptivePath, rangeStats, weakList, fresh, newRound, makeQuestion, grade, isFinished, setPracticeOption, restorePracticeRange, MAX, LENGTH} from './engine.mjs';
 import {canMixSpeech,hasSpeech,recordAnswer,stopRecording,finishRecording} from './speech.mjs';
 import {chime,pronounce,silence} from './audio.mjs';
 
 const $=id=>document.getElementById(id);
 const one=q=>document.querySelector(q);
 const key='pasar-angka:v1';
+const spokenPromptModes=['word','listen','digits','type'];
 const answerKeys=['q','w','f','p'];
 function restore() {
   try {
@@ -52,7 +53,7 @@ function listen(n,control=$('listen')){
 function autoplayPrompt(){
   const question=q();
   if(page==='play' && !document.hidden && state.settings.sound && !state.round.done &&
-    question && !question.attempt && ['word','listen','digits'].includes(question.mode)){
+    question && !question.attempt && spokenPromptModes.includes(question.mode)){
     listen(question.n);
   }
 }
@@ -96,7 +97,7 @@ function renderSidebar(){
   $('round-label').textContent=r.done?'Run complete':'Customer '+Math.min(LENGTH,total+(q()?.attempt?0:1))+' of '+LENGTH;
   $('meter').value=total;$('meter').max=LENGTH;$('meter').textContent=total+' of '+LENGTH;$('meter').setAttribute('aria-valuetext',total+' answers');
   $('score').textContent=percent(wins,total);
-  const streak=String(currentStreak(a));
+  const streak=String(state.streak);
   $('streak').textContent=streak;
   if($('game-streak').textContent!==streak)$('game-streak').textContent=streak;
   $('fruit-count').textContent=wins+' / '+LENGTH;
@@ -320,7 +321,7 @@ function renderPlay(autoSpeak=true){
   $('question-label').textContent=mode==='count'&&fruitUnit(n)>1?'What is the total in Indonesian?':copy[0];
   $('prompt').textContent=copy[1];$('prompt').lang=['word','digits'].includes(mode)||(mode==='listen'&&attempt)?'id':'en';
   $('prompt').classList.toggle('long',copy[1].length>24);
-  $('listen').hidden=!['word','listen','digits'].includes(mode)&&!attempt;
+  $('listen').hidden=!spokenPromptModes.includes(mode)&&!attempt;
   $('listen').onclick=()=>listen(n);
   $('listen').setAttribute('aria-label','Hear the Indonesian pronunciation');
   one('.ticket-stub b').textContent=String(r.answers.length+(attempt?0:1)).padStart(2,'0');
@@ -376,7 +377,7 @@ function renderProgress(){
   const view=$('progress-view');view.replaceChildren();
   view.append(el('h2','','Your progress'),el('p','','Every answer counts. Your market runs are saved in this browser.'));
   const stats=el('div','progress-grid');
-  for(const [label,value] of [['Accuracy',percent(state.correct,state.answered)],['Answers',state.answered],['Completed runs',state.runs],['Best run streak',state.best]]){
+  for(const [label,value] of [['Accuracy',percent(state.correct,state.answered)],['Answers',state.answered],['Completed runs',state.runs],['Best streak',state.best]]){
     const block=el('div','stat');block.append(el('span','',label),el('strong','',String(value)));stats.append(block);
   }
   view.append(stats);
@@ -422,7 +423,7 @@ const modeExamples={
   number:'See 14 and pick “empat belas” from four phrases.',
   listen:'Hear “empat belas” and pick 14.',
   digits:'See and hear “empat belas”, then type 14.',
-  type:'See 14 and type “empat belas”.',
+  type:'See 14, hear it in Indonesian, then type “empat belas”.',
   speak:'See 14 and say “empat belas” into the microphone.',
   count:'See four mangoes. Choose, type, or say “empat”.'
 };

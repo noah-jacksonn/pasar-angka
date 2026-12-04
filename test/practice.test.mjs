@@ -2,6 +2,44 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {compareAnswer,fresh,grade,makeQuestion,matchesSpeech,matchesWords,newRound,words,MAX,parseDigits,restorePracticeRange,weakList,bands,mixedPlan,responseKind,skillStats,setPracticeOption} from '../public/engine.mjs';
 
+test('a saved streak carries into the next run and resets only when an answer is missed',()=>{
+  let s=fresh();
+  s.round=newRound();
+  for(let i=0;i<10;i++){
+    s.round.question=makeQuestion(s);
+    grade(s,s.round.question.n);
+  }
+  s=JSON.parse(JSON.stringify(s));
+  s.round=newRound();
+  restorePracticeRange(s);
+  assert.equal(s.streak,10);
+  s.round.question=makeQuestion(s);
+  grade(s,s.round.question.n);
+  assert.equal(s.streak,11);
+  assert.equal(s.best,11);
+  assert.equal(grade(s,s.round.question.n),false);
+  assert.equal(s.streak,11);
+  s.round.question=makeQuestion(s);
+  grade(s,null);
+  assert.equal(s.streak,0);
+  assert.equal(s.best,11);
+  s.round=newRound(weakList(s));
+  s.round.question=makeQuestion(s);
+  grade(s,s.round.question.n);
+  s.round=newRound();
+  assert.equal(s.streak,1);
+});
+
+test('older saves keep their current streak and personal best',()=>{
+  const s=fresh();
+  delete s.streak;
+  s.best=7;
+  s.round={...newRound(),answers:[{ok:false},{ok:true},{ok:true}]};
+  restorePracticeRange(s);
+  assert.equal(s.streak,2);
+  assert.equal(s.best,7);
+});
+
 test('changing practice during review preserves answered questions and outstanding misses',()=>{
   for(const [field,value] of [['mode','digits'],['range','teens'],['mixLevel','hard']]){
     const s=fresh();

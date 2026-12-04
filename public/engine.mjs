@@ -83,12 +83,16 @@ export function matchesWords(input,n) {
   return answerForms(n,entered).some(form=>form.join(' ')===entered);
 }
 export function fresh() {
-  return {version:1,records:{},answered:0,correct:0,runs:0,best:0,settings:{range:'auto',mode:'word',sound:true},round:null};
+  return {version:1,records:{},answered:0,correct:0,runs:0,streak:0,best:0,settings:{range:'auto',mode:'word',sound:true},round:null};
 }
 export const newRound = (review = []) => ({answers:[],question:null,review:[...review],done:false});
 export function restorePracticeRange(s){
   if(['millions','billions','trillions'].includes(s.settings.range))s.settings.range='big';
   const round=s.round;
+  if(!Number.isSafeInteger(s.streak) || s.streak<0){
+    // Older saves retain the answer order only for the most recent round.
+    s.streak=currentStreak(round?.answers??[]);
+  }
   if(!round)return;
   const wasReview=round.review.length>0;
   round.review=round.review.map(t=>typeof t==='number'?{n:t,skill:'legacy'}:t).filter(t=>t.n<=MAX);
@@ -357,7 +361,8 @@ export function grade(s,response) {
   }
   if(q.mixed && !r.review.length){s.mixed??={total:0,correct:0};s.mixed.total++;s.mixed.correct+=Number(ok);}
   q.attempt={ok,response};r.answers.push({n:q.n,ok,mode:q.mode,assignedMode:q.assignedMode});
-  s.best=Math.max(s.best,currentStreak(r.answers));
+  s.streak=ok?s.streak+1:0;
+  s.best=Math.max(s.best,s.streak);
   if(isFinished(s))s.runs++;
   return true;
 }
